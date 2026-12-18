@@ -12,6 +12,12 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -252,6 +258,79 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "";
             }
+        }
+
+        /**
+         * HTTP request for the laptop link (CyberLab Link on the same
+         * Wi-Fi). Runs on a background thread; the result comes back
+         * through window.__clHttp(id, status, body). Status 0 means
+         * the laptop could not be reached at all.
+         */
+        @JavascriptInterface
+        public void httpRequest(final String id, final String url,
+                                final String method, final String token,
+                                final String body) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    int status = 0;
+                    String text = "";
+                    HttpURLConnection conn = null;
+                    try {
+                        conn = (HttpURLConnection) new URL(url).openConnection();
+                        conn.setRequestMethod(method == null ? "GET" : method);
+                        conn.setConnectTimeout(8000);
+                        conn.setReadTimeout(660000);
+                        if (token != null && !token.isEmpty()) {
+                            conn.setRequestProperty("X-CyberLab-Token", token);
+                        }
+                        if (body != null && !body.isEmpty()) {
+                            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                            conn.setDoOutput(true);
+                            conn.setRequestProperty("Content-Type", "application/json");
+                            conn.setRequestProperty("Content-Length",
+                                    String.valueOf(bytes.length));
+                            OutputStream out = conn.getOutputStream();
+                            out.write(bytes);
+                            out.close();
+                        }
+                        status = conn.getResponseCode();
+                        InputStream in = status >= 400
+                                ? conn.getErrorStream() : conn.getInputStream();
+                        if (in != null) {
+                            BufferedReader reader = new BufferedReader(
+                                    new InputStreamReader(in, StandardCharsets.UTF_8));
+                            StringBuilder sb = new StringBuilder();
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                sb.append(line).append('\n');
+                            }
+                            reader.close();
+                            text = sb.toString();
+                        }
+                    } catch (Exception e) {
+                        status = 0;
+                        text = e.getClass().getSimpleName();
+                    } finally {
+                        if (conn != null) {
+                            conn.disconnect();
+                        }
+                    }
+                    final int fStatus = status;
+                    final String js = "window.__clHttp && window.__clHttp("
+                            + JSONObject.quote(id == null ? "" : id) + ","
+                            + fStatus + ","
+                            + JSONObject.quote(text) + ")";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (webView != null) {
+                                webView.evaluateJavascript(js, null);
+                            }
+                        }
+                    });
+                }
+            }).start();
         }
 
         private SecretKeySpec deriveKey(String password, byte[] salt) throws Exception {

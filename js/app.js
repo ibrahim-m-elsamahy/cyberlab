@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.1 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.2 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -51,7 +51,8 @@
     return {
       version: 1,
       profile: { name: 'إبراهيم', title: 'Cybersecurity Track', bio: '' },
-      settings: { theme: 'emerald', graphics: 'balanced' },
+      settings: { theme: 'emerald', graphics: 'balanced',
+        link: { host: '', token: '', target: '192.168.56.101', profile: 'full' } },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
@@ -68,6 +69,12 @@
     s.settings = Object.assign(s.settings, raw.settings || {});
     if (['emerald', 'violet', 'ocean', 'sunset'].indexOf(s.settings.theme) === -1) s.settings.theme = 'emerald';
     if (['low', 'balanced', 'high'].indexOf(s.settings.graphics) === -1) s.settings.graphics = 'balanced';
+    s.settings.link = Object.assign(
+      { host: '', token: '', target: '192.168.56.101', profile: 'full' },
+      (raw.settings && raw.settings.link) || {});
+    if (['quick', 'full', 'ping'].indexOf(s.settings.link.profile) === -1) {
+      s.settings.link.profile = 'full';
+    }
     ['name', 'title', 'bio'].forEach(function (k) { s.profile[k] = String(s.profile[k] || ''); });
     s.machines = (Array.isArray(raw.machines) ? raw.machines : [])
       .filter(function (m) { return m && typeof m === 'object'; })
@@ -465,6 +472,101 @@
   }
 
   /* ---------- scan import (NetScope) ---------- */
+  /* ---------- laptop link (CyberLab Link on the same Wi-Fi) ---------- */
+  var linkPending = {};
+  var linkSeq = 0;
+  window.__clHttp = function (id, status, body) {
+    var cb = linkPending[id];
+    if (cb) { delete linkPending[id]; cb(status, body); }
+  };
+  function linkBase() {
+    var host = (state.settings.link.host || '').trim()
+      .replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    if (!host) return '';
+    if (!/:\d+$/.test(host)) host += ':8765';
+    return 'http://' + host;
+  }
+  function linkRequest(path, method, payload, cb) {
+    var base = linkBase();
+    if (!base) { cb(0, 'no-host'); return; }
+    var url = base + path;
+    var body = payload ? JSON.stringify(payload) : '';
+    var b = window.AndroidBridge || null;
+    if (b && b.httpRequest) {
+      var id = 'l' + (++linkSeq);
+      linkPending[id] = cb;
+      b.httpRequest(id, url, method, state.settings.link.token || '', body);
+      return;
+    }
+    if (window.fetch) {  // browser fallback
+      fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json',
+                   'X-CyberLab-Token': state.settings.link.token || '' },
+        body: body || undefined
+      }).then(function (r) {
+        return r.text().then(function (t) { cb(r.status, t); });
+      }).catch(function () { cb(0, 'unreachable'); });
+      return;
+    }
+    cb(0, 'unreachable');
+  }
+  function linkError(status, body) {
+    if (status === 0) {
+      return 'مش قادر أوصل للاب. اتأكد إن الفون واللاب على نفس الواي فاي، ' +
+        'وإن أداة CyberLab Link شغالة على اللاب، والعنوان صح.';
+    }
+    if (status === 401) return 'كود الربط غلط، انسخه من شاشة اللاب زي ما هو.';
+    var err = '';
+    try { err = JSON.parse(body).error || ''; } catch (e) { /* not json */ }
+    if (err === 'nmap-not-installed') return 'Nmap مش متثبت على اللاب، ثبّته الأول.';
+    if (err === 'bad-target') return 'الهدف مش صالح، اكتب IP أو شبكة زي 192.168.56.0/24.';
+    if (err === 'scan-timeout') return 'الفحص طول قوي ووقف، جرّب البروفايل السريع.';
+    if (err === 'no-scan-yet') return 'لسه مفيش فحص على اللاب، اعمل فحص الأول.';
+    return 'اللاب رد بخطأ (' + status + ')' + (err ? ': ' + err : '');
+  }
+  function readLinkInputs() {
+    if ($('linkHost')) state.settings.link.host = $('linkHost').value.trim();
+    if ($('linkToken')) state.settings.link.token = $('linkToken').value.trim();
+    if ($('linkTarget')) state.settings.link.target = $('linkTarget').value.trim();
+    if ($('linkProfile')) state.settings.link.profile = $('linkProfile').value;
+    save();
+  }
+  function linkCardHtml() {
+    var link = state.settings.link;
+    var busy = ui.linkBusy;
+    return '<div class="card glass"><h3>🔗 ربط اللاب (مباشرة على الواي فاي)</h3>' +
+      '<p class="muted" style="line-height:1.7">شغّل أداة <span class="mono" dir="ltr">cyberlab_link.py</span> على اللاب ' +
+      '(نفس الواي فاي بتاع الفون)، وحط عنوان اللاب وكود الربط اللي هيظهروا عندك، ' +
+      'وبعدين افحص من هنا على طول والنتيجة هتتحلّل لوحدها.</p>' +
+      '<div class="field"><label for="linkHost">عنوان اللاب</label>' +
+      '<input id="linkHost" dir="ltr" style="text-align:left" placeholder="192.168.1.20:8765" value="' +
+        esc(link.host) + '"></div>' +
+      '<div class="field"><label for="linkToken">كود الربط</label>' +
+      '<input id="linkToken" dir="ltr" style="text-align:left" placeholder="a1b2c3d4" value="' +
+        esc(link.token) + '"></div>' +
+      '<div class="field"><label for="linkTarget">الهدف (IP أو شبكة اللاب بتاعتك)</label>' +
+      '<input id="linkTarget" dir="ltr" style="text-align:left" placeholder="192.168.56.101" value="' +
+        esc(link.target) + '"></div>' +
+      '<div class="field"><label for="linkProfile">نوع الفحص</label>' +
+      '<select id="linkProfile">' +
+        '<option value="quick"' + (link.profile === 'quick' ? ' selected' : '') + '>سريع — أهم 100 بورت + الخدمات</option>' +
+        '<option value="full"' + (link.profile === 'full' ? ' selected' : '') + '>كامل — خدمات + نظام التشغيل</option>' +
+        '<option value="ping"' + (link.profile === 'ping' ? ' selected' : '') + '>اكتشاف أجهزة بس</option>' +
+      '</select></div>' +
+      '<div class="stack">' +
+        '<button type="button" class="btn btn-primary btn-block" data-action="link-scan"' +
+          (busy ? ' disabled' : '') + '>' +
+          (busy ? '⏳ اللاب بيفحص دلوقت…' : 'افحص من اللاب دلوقت') + '</button>' +
+        '<button type="button" class="btn btn-block" data-action="link-test"' +
+          (busy ? ' disabled' : '') + '>اختبر الاتصال باللاب</button>' +
+        '<button type="button" class="btn btn-block" data-action="link-last"' +
+          (busy ? ' disabled' : '') + '>هات آخر فحص من اللاب</button>' +
+      '</div>' +
+      '<p class="muted" style="margin-top:12px">الربط على الشبكة المحلية بس وبكود، ' +
+      'وافحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.</p></div>';
+  }
+
   function renderScan() {
     var hostsHtml = '';
     if (ui.scanHosts) {
@@ -484,8 +586,8 @@
           idx + '" style="margin-top:12px">حوّله لماشين في اللاب بخطوات هجوم جاهزة</button></div>';
       }).join('');
     }
-    $('view-scan').innerHTML =
-      '<div class="card glass"><h3>فحص الشبكة (NetScope)</h3>' +
+    $('view-scan').innerHTML = linkCardHtml() +
+      '<div class="card glass"><h3>فحص الشبكة يدوي (NetScope)</h3>' +
       '<p class="muted" style="line-height:1.7">على اللاب شغّل Nmap على شبكتك أو ماشين اللاب بتاعتك وطلّع النتيجة XML، ' +
       'وبعدين الصقها أو ارفعها هنا. البرنامج هيحلّل الخدمات والمخاطر ويحوّل كل جهاز لماشين بخطوات جاهزة.</p>' +
       cmdHtml('nmap -sV -O -oX scan.xml 192.168.56.0/24', '') +
@@ -694,7 +796,7 @@
         '<p class="muted" style="line-height:1.7">لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. ' +
         'الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. ' +
         'استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.</p>' +
-        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.1</p></div>';
+        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.2</p></div>';
   }
 
   function renderView() {
@@ -955,6 +1057,45 @@
         break;
       }
       case 'analyze-scan': analyzeScan($('scanXml').value); break;
+      case 'link-test':
+        readLinkInputs();
+        ui.linkBusy = true; renderScan();
+        linkRequest('/ping', 'GET', null, function (status, body) {
+          ui.linkBusy = false; renderScan();
+          if (status === 200) {
+            var info = {};
+            try { info = JSON.parse(body); } catch (e) { /* ignore */ }
+            toast(info.nmap
+              ? 'متصل باللاب ✅ و Nmap جاهز للفحص'
+              : 'متصل باللاب ✅ بس Nmap مش متثبت عليه');
+          } else {
+            toast(linkError(status, body));
+          }
+        });
+        break;
+      case 'link-scan':
+        readLinkInputs();
+        if (!state.settings.link.target) { toast('اكتب الهدف الأول'); break; }
+        ui.linkBusy = true; renderScan();
+        toast('بعت طلب الفحص للاب، استنى شوية…');
+        linkRequest('/scan', 'POST', {
+          target: state.settings.link.target,
+          profile: state.settings.link.profile
+        }, function (status, body) {
+          ui.linkBusy = false;
+          if (status === 200) { analyzeScan(body); }
+          else { renderScan(); toast(linkError(status, body)); }
+        });
+        break;
+      case 'link-last':
+        readLinkInputs();
+        ui.linkBusy = true; renderScan();
+        linkRequest('/last', 'GET', null, function (status, body) {
+          ui.linkBusy = false;
+          if (status === 200) { analyzeScan(body); }
+          else { renderScan(); toast(linkError(status, body)); }
+        });
+        break;
       case 'sample-scan': $('scanXml').value = SAMPLE_XML; analyzeScan(SAMPLE_XML); break;
       case 'upload-scan': importMode = 'scan'; $('importFile').click(); break;
       case 'host-to-machine': {
