@@ -1,0 +1,7 @@
+*.apk
+*.idsig
+*.zip
+*.keystore
+node_modules/
+android/build/
+android/assets/
