@@ -1,4 +1,13 @@
 {
-  "version": "2.14.0",
-  "notes": "ضفنا بروفايل عام وليدربورد: اختار اسم مستخدم وأفاتار وبايو من قسم «بروفايلي»، والـXP والمستوى والتقدم ونقاط CTF والشارات هيتحدثوا لوحدهم ويظهروا في ترتيب أعلى 50. لو الليدربورد قال فاضل خطوة تجهيز، إبراهيم محتاج يشغّل SQL البروفايلات الجديد مرة واحدة في Supabase."
+  "version": "2.15.0",
+  "notes": "تقوية سيكيوريتي شاملة: منع غش XP من السيرفر، جلسة دخول محمية في APK الجديد، خزنة أقوى، تحديثات sync موقعة، وربط لاب أأمن. شغّل SQL الأمان v2.15 مرة واحدة وثبّت APK v1.7 فوق الحالي.",
+  "files": {
+    "index.html": "fec833b242b4b38a2c4c8f3d129705bc9ad1285b5ee0eef1dbda4a1bcfcb88ae",
+    "css/styles.css": "a9997598ec6374376ad417de918f1829b22d03da778a83f7f39d531c9cc98745",
+    "js/logic.js": "f643e08e64d8c5ab6076483695fad030f70a60399bc9fb89a039698100f23b61",
+    "js/app.js": "30e9a378236f778387e5d9e50a5fdbabca76d93db00a1a46c842c969dd3de43e",
+    "icon.svg": "d6986811176900f9b7e9418b9dfb9c6a83d6ebc5ab8bab0f2a881d43439cd278",
+    "manifest.json": "742819967a9e3d7a3060257520e4cf77c1b37cef6bac0aaf6a14a09b7c6d2d08"
+  },
+  "signature": "MEQCIC2RqvpXh58pIwP9KRh9pxvY8FGayk3hIdL/CsqYomIoAiBsxxBa6WYGD4XdUi/P8t030ixGVjpeX0di8q03xKru/g=="
 }

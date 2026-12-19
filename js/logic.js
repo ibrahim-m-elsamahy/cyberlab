@@ -228,11 +228,14 @@
   }
   function parseNmapXml(xml) {
     var text = String(xml || '');
+    if (text.length > 10000000) {
+      return { ok: false, error: 'xml-too-large', hosts: [] };
+    }
     if (text.indexOf('<nmaprun') === -1 && text.indexOf('<host') === -1) {
       return { ok: false, error: 'not-nmap-xml', hosts: [] };
     }
     var hosts = [];
-    var hostBlocks = text.split(/<host[\s>]/).slice(1);
+    var hostBlocks = text.split(/<host[\s>]/).slice(1, 1025);
     hostBlocks.forEach(function (block) {
       var statusTag = (/<status[^>]*>/.exec(block) || [''])[0];
       if (/state="down"/.test(statusTag)) return;
@@ -261,7 +264,14 @@
           version: decodeXml(version)
         });
       }
-      hosts.push({ ip: ip, hostname: hostname, os: os, services: services });
+      hosts.push({ ip: String(ip).slice(0, 64),
+        hostname: hostname.slice(0, 253), os: os.slice(0, 200),
+        services: services.slice(0, 256).map(function (svc) {
+          return { port: Math.min(65535, Math.max(0, svc.port)),
+            protocol: String(svc.protocol || 'tcp').slice(0, 16),
+            service: String(svc.service || '').slice(0, 100),
+            version: String(svc.version || '').slice(0, 300) };
+        }) });
     });
     return { ok: hosts.length > 0, error: hosts.length ? null : 'no-hosts', hosts: hosts };
   }
@@ -2281,47 +2291,66 @@
     'defenseV1', 'toolsV1', 'ccnaV1', 'msfV1', 'burpV1', 'badgesV1',
     'commandsV29', 'famousV210', 'famousLabMapV211'];
   function cloneJson(x) { return JSON.parse(JSON.stringify(x)); }
+  function cleanText(value, max) {
+    return String(value == null ? '' : value)
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .slice(0, max);
+  }
+  function cleanId(value) {
+    var id = cleanText(value, 80).trim();
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(id) ? id : '';
+  }
   function cleanStep(st) {
     st = st || {};
-    return { id: String(st.id || ''), playbook: String(st.playbook || ''),
-      title: String(st.title || ''), cmd: String(st.cmd || ''),
-      expect: String(st.expect || ''), done: !!st.done,
-      note: String(st.note || '') };
+    return { id: cleanId(st.id), playbook: cleanText(st.playbook, 200),
+      title: cleanText(st.title, 300), cmd: cleanText(st.cmd, 2000),
+      expect: cleanText(st.expect, 1000), done: !!st.done,
+      note: cleanText(st.note, 2000) };
   }
   function cleanMachine(m) {
     m = m || {};
-    return { id: String(m.id || ''), name: String(m.name || ''),
-      ip: String(m.ip || ''), os: String(m.os || ''),
-      difficulty: String(m.difficulty || ''), status: String(m.status || 'todo'),
-      notes: String(m.notes || ''),
-      services: (Array.isArray(m.services) ? m.services : []).map(function (svc) {
-        svc = svc || {};
-        return { port: Number(svc.port) || 0,
-          protocol: String(svc.protocol || 'tcp'),
-          service: String(svc.service || ''), version: String(svc.version || '') };
-      }).filter(function (svc) { return svc.port > 0; }),
-      steps: (Array.isArray(m.steps) ? m.steps : []).map(cleanStep),
+    return { id: cleanId(m.id), name: cleanText(m.name, 120),
+      ip: cleanText(m.ip, 64), os: cleanText(m.os, 120),
+      difficulty: cleanText(m.difficulty, 40),
+      status: ['todo', 'doing', 'rooted'].indexOf(m.status) !== -1
+        ? m.status : 'todo',
+      notes: cleanText(m.notes, 4000),
+      services: (Array.isArray(m.services) ? m.services.slice(0, 256) : [])
+        .map(function (svc) {
+          svc = svc || {};
+          return { port: Math.min(65535, Math.max(0, Number(svc.port) || 0)),
+            protocol: cleanText(svc.protocol || 'tcp', 16),
+            service: cleanText(svc.service, 100),
+            version: cleanText(svc.version, 300) };
+        }).filter(function (svc) { return svc.port > 0; }),
+      steps: (Array.isArray(m.steps) ? m.steps.slice(0, 500) : [])
+        .map(cleanStep),
       createdAt: Number(m.createdAt) || 0 };
   }
   function cleanSettings(settings) {
     settings = settings || {};
-    var out = { theme: String(settings.theme || 'matrix'),
-      graphics: String(settings.graphics || 'balanced'),
+    var knownCtf = {};
+    CTF_CHALLENGES.forEach(function (c) { knownCtf[c.id] = true; });
+    var out = { theme: cleanText(settings.theme || 'matrix', 40),
+      graphics: cleanText(settings.graphics || 'balanced', 40),
       lang: settings.lang === 'en' ? 'en' : 'ar',
-      ctfSolved: (Array.isArray(settings.ctfSolved) ? settings.ctfSolved : [])
-        .filter(function (x) { return typeof x === 'string'; }) };
+      ctfSolved: Array.from(new Set(
+        (Array.isArray(settings.ctfSolved) ? settings.ctfSolved : [])
+          .filter(function (x) { return knownCtf[x]; }))) };
     PROGRESS_SETTING_FLAGS.forEach(function (k) { out[k] = !!settings[k]; });
     return out;
   }
   function buildProgressData(state, updatedAt) {
     state = state || {};
-    var machines = (Array.isArray(state.machines) ? state.machines : [])
+    var machines = (Array.isArray(state.machines)
+      ? state.machines.slice(0, 100) : [])
       .map(cleanMachine).filter(function (m) { return m.id; });
     var profile = state.profile || {};
     return { schema: 'cyberlab-progress', version: 1,
       updated_at: updatedAt || new Date().toISOString(),
-      profile: { name: String(profile.name || ''),
-        title: String(profile.title || ''), bio: String(profile.bio || '') },
+      profile: { name: cleanText(profile.name, 80),
+        title: cleanText(profile.title, 120),
+        bio: cleanText(profile.bio, 500) },
       settings: cleanSettings(state.settings),
       machines: machines,
       machineOrder: machines.map(function (m) { return m.id; }) };
@@ -2444,12 +2473,29 @@
           + 2 per CTF point + 50 per unlocked badge.
      Level n starts at 100*(n-1)^2 XP (L1=0, L2=100, L3=400, L4=900,
      L5=1600, ...), capped at level 50. Deterministic from local state. */
+  var RESERVED_USERNAMES = ['admin', 'administrator', 'cyberlab',
+    'ibrahim', 'rafai', 'support', 'moderator', 'official', 'system',
+    'root', 'security', 'help', 'team'];
   function validateUsername(input) {
     var username = String(input == null ? '' : input).trim();
     if (!/^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(username)) {
       return { ok: false, username: username, error: 'invalid-username' };
     }
+    if (RESERVED_USERNAMES.indexOf(username.toLowerCase()) !== -1) {
+      return { ok: false, username: username, error: 'reserved-username' };
+    }
     return { ok: true, username: username, error: '' };
+  }
+  function validatePublicProfileText(displayName, bio) {
+    var name = String(displayName == null ? '' : displayName).trim();
+    var text = String(bio == null ? '' : bio).trim();
+    var bad = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|https?:\/\/|www\.|javascript:|data:text\/html/i;
+    if (name.length > 40 || text.length > 160 || bad.test(name) ||
+        bad.test(text)) {
+      return { ok: false, displayName: name, bio: text,
+        error: 'invalid-profile-text' };
+    }
+    return { ok: true, displayName: name, bio: text, error: '' };
   }
   function levelForXp(xp) {
     var value = Math.max(0, Math.floor(Number(xp) || 0));
@@ -2464,25 +2510,48 @@
   }
   function computeProfileStats(state) {
     var machines = (state && Array.isArray(state.machines))
-      ? state.machines : [];
+      ? state.machines.slice(0, 100) : [];
     var settings = (state && state.settings) || {};
-    var totalSteps = 0, doneSteps = 0, completedMachines = 0;
-    var byId = {};
+    /* Leaderboard XP counts canonical learning content only, with the
+       same caps the server RPC applies. Custom/duplicate machines can
+       contribute at most one lab machine (72 steps), so they cannot be
+       farmed for unlimited XP. */
+    var caps = { linux: 203, famous: 168, ctf: 8, defense: 68,
+      tools: 8, ccna: 74, msf: 87, burp: 93 };
+    var totalSteps = 781, doneSteps = 0, completedMachines = 0;
+    var byId = {}, cappedById = {}, otherDone = 0, otherComplete = false;
     machines.forEach(function (m) {
+      if (!m || byId[m.id]) return;
       byId[m.id] = m;
-      var steps = Array.isArray(m.steps) ? m.steps : [];
-      var done = steps.filter(function (st) { return st.done; }).length;
-      totalSteps += steps.length; doneSteps += done;
-      if (steps.length && done === steps.length) completedMachines++;
+      var seen = {}, done = 0;
+      (Array.isArray(m.steps) ? m.steps.slice(0, 500) : [])
+        .forEach(function (st) {
+          if (!st || !st.done) return;
+          var key = String(st.playbook || '') + '\u0001' +
+            String(st.title || '');
+          if (seen[key]) return;
+          seen[key] = true; done++;
+        });
+      if (caps[m.id]) {
+        cappedById[m.id] = Math.min(done, caps[m.id]);
+        doneSteps += cappedById[m.id];
+        if (done >= caps[m.id]) completedMachines++;
+      } else {
+        otherDone += done;
+        if (done >= 72) otherComplete = true;
+      }
     });
+    otherDone = Math.min(otherDone, 72);
+    doneSteps += otherDone;
+    if (otherComplete) completedMachines++;
     function machinePercent(id) {
-      var m = byId[id];
-      if (!m || !Array.isArray(m.steps) || !m.steps.length) return 0;
-      var done = m.steps.filter(function (st) { return st.done; }).length;
-      return Math.round((done / m.steps.length) * 100);
+      return caps[id] ? Math.round(((cappedById[id] || 0) / caps[id]) * 100) : 0;
     }
-    var solvedIds = Array.isArray(settings.ctfSolved)
-      ? settings.ctfSolved : [];
+    var solvedIds = Array.from(new Set(
+      (Array.isArray(settings.ctfSolved) ? settings.ctfSolved : [])
+        .filter(function (id) {
+          return CTF_CHALLENGES.some(function (c) { return c.id === id; });
+        })));
     var ctfPoints = CTF_CHALLENGES.reduce(function (sum, c) {
       return sum + (solvedIds.indexOf(c.id) !== -1 ? c.points : 0);
     }, 0);
@@ -2503,8 +2572,7 @@
       ctfPoints * 2 + badgesCount * 50;
     var lvl = levelForXp(xp);
     return { xp: xp, level: lvl.level,
-      progress_percent: totalSteps
-        ? Math.round((doneSteps / totalSteps) * 100) : 0,
+      progress_percent: Math.min(100, Math.round((doneSteps / totalSteps) * 100)),
       ctf_points: ctfPoints, badges_count: badgesCount,
       doneSteps: doneSteps, totalSteps: totalSteps,
       completedMachines: completedMachines,
@@ -2546,7 +2614,9 @@
     normalizeProgressData: normalizeProgressData,
     mergeProgressData: mergeProgressData,
     buildBackup: buildBackup, parseBackup: parseBackup,
-    validateUsername: validateUsername, levelForXp: levelForXp,
+    validateUsername: validateUsername,
+    validatePublicProfileText: validatePublicProfileText,
+    levelForXp: levelForXp,
     computeProfileStats: computeProfileStats, rankProfiles: rankProfiles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

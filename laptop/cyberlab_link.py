@@ -10,7 +10,7 @@ CyberLab Link — أداة اللاب اللي بتربط تطبيق CyberLab ع
     python3 cyberlab_link.py            (لينكس / ماك)
     py cyberlab_link.py                 (ويندوز)
 
-هيطبع عنوان اللاب وكود ربط (token). حطهم في التطبيق:
+هيطبع عنوان اللاب وكود ربط طويل (token). حطهم في التطبيق:
 قسم فحص الشبكة -> ربط اللاب.
 
 الأمان:
@@ -23,13 +23,17 @@ CyberLab Link — أداة اللاب اللي بتربط تطبيق CyberLab ع
 
 import argparse
 import hmac
+import ipaddress
 import json
 import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8765
@@ -51,17 +55,78 @@ PROFILES = {
 }
 
 TOKEN = ""
+TOKEN_EXPIRES_AT = 0.0
+ALLOW_PUBLIC = False
 LAST_SCAN = {"xml": "", "target": ""}
+SCAN_LOCK = threading.Lock()
+FAILURES = {}
+FAILURE_LOCK = threading.Lock()
+MAX_FAILURES = 5
+LOCKOUT_SECONDS = 300
+MAX_BODY_BYTES = 16384
 
 
-def valid_target(target):
+def _is_private_ip(value):
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip.is_link_local
+
+
+def valid_target(target, allow_public=None):
+    if allow_public is None:
+        allow_public = ALLOW_PUBLIC
     if not target or len(target) > 253 or not TARGET_RE.match(target):
         return False
-    # اتأكد إن أرقام الـ IP في حدودها
-    ip_part = target.split("/")[0]
+    ip_part, _, prefix = target.partition("/")
+    if prefix:
+        # Never let one request scan more than a /24.
+        if not prefix.isdigit() or not (24 <= int(prefix) <= 32):
+            return False
+        try:
+            network = ipaddress.ip_network(target, strict=False)
+        except ValueError:
+            return False
+        return allow_public or network.is_private or network.is_loopback
     if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", ip_part):
-        return all(0 <= int(o) <= 255 for o in ip_part.split("."))
-    return True
+        if not all(0 <= int(o) <= 255 for o in ip_part.split(".")):
+            return False
+        return allow_public or _is_private_ip(ip_part)
+    if allow_public:
+        return True
+    # Hostnames must resolve only to private/local addresses. This is a
+    # safety rail, not a complete DNS-rebinding defense.
+    try:
+        infos = socket.getaddrinfo(target, None)
+    except OSError:
+        return False
+    addresses = {info[4][0] for info in infos}
+    return bool(addresses) and all(_is_private_ip(a) for a in addresses)
+
+
+def record_failure(ip):
+    now = time.time()
+    with FAILURE_LOCK:
+        recent = [t for t in FAILURES.get(ip, [])
+                  if now - t < LOCKOUT_SECONDS]
+        recent.append(now)
+        FAILURES[ip] = recent
+        return len(recent) >= MAX_FAILURES
+
+
+def is_locked_out(ip):
+    now = time.time()
+    with FAILURE_LOCK:
+        recent = [t for t in FAILURES.get(ip, [])
+                  if now - t < LOCKOUT_SECONDS]
+        FAILURES[ip] = recent
+        return len(recent) >= MAX_FAILURES
+
+
+def clear_failures(ip):
+    with FAILURE_LOCK:
+        FAILURES.pop(ip, None)
 
 
 def run_nmap(target, profile):
@@ -71,7 +136,7 @@ def run_nmap(target, profile):
     args = ["nmap"] + PROFILES[profile] + ["-oX", "-", target]
     try:
         proc = subprocess.run(
-            args, capture_output=True, text=True, timeout=600
+            args, capture_output=True, text=True, timeout=300
         )
     except subprocess.TimeoutExpired:
         return None, "scan-timeout"
@@ -81,7 +146,8 @@ def run_nmap(target, profile):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "CyberLabLink/1.0"
+    server_version = "CyberLabLink"
+    timeout = 10
 
     def log_message(self, fmt, *args):  # سجل مختصر في التيرمينال
         sys.stderr.write("[CyberLab] %s - %s\n" % (self.address_string(), fmt % args))
@@ -91,31 +157,50 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-CyberLab-Token")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(data)
 
     def _authorized(self):
+        ip = self.client_address[0] if self.client_address else "unknown"
+        if is_locked_out(ip):
+            return False
         given = self.headers.get("X-CyberLab-Token", "")
-        return bool(TOKEN) and hmac.compare_digest(given, TOKEN)
+        ok = (bool(TOKEN) and time.time() < TOKEN_EXPIRES_AT and
+              hmac.compare_digest(given, TOKEN))
+        if ok:
+            clear_failures(ip)
+        else:
+            record_failure(ip)
+        return ok
+
+    def _reject_unauthorized(self):
+        ip = self.client_address[0] if self.client_address else "unknown"
+        if is_locked_out(ip):
+            self._send(429, json.dumps({"ok": False,
+                                        "error": "too-many-attempts"}))
+        else:
+            self._send(401, json.dumps({"ok": False,
+                                        "error": "bad-token"}))
 
     def do_OPTIONS(self):
-        self._send(204, "")
+        # No CORS: the native app does not need it, and browsers on the
+        # LAN should not be able to probe this service cross-origin.
+        self._send(405, json.dumps({"ok": False, "error": "method"}))
 
     def do_GET(self):
+        if not self._authorized():
+            self._reject_unauthorized()
+            return
         if self.path == "/":
             self._send(200, STATUS_PAGE, "text/html; charset=utf-8")
-            return
-        if not self._authorized():
-            self._send(401, json.dumps({"ok": False, "error": "bad-token"}))
             return
         if self.path == "/ping":
             self._send(200, json.dumps({
                 "ok": True, "app": "cyberlab-link",
                 "nmap": shutil.which("nmap") is not None,
-                "hostname": socket.gethostname(),
             }))
         elif self.path == "/last":
             if LAST_SCAN["xml"]:
@@ -127,14 +212,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._authorized():
-            self._send(401, json.dumps({"ok": False, "error": "bad-token"}))
+            self._reject_unauthorized()
             return
         if self.path != "/scan":
             self._send(404, json.dumps({"ok": False, "error": "not-found"}))
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
+            if length < 0 or length > MAX_BODY_BYTES:
+                self._send(413, json.dumps({"ok": False,
+                                            "error": "body-too-large"}))
+                return
             payload = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("payload must be an object")
         except (ValueError, TypeError):
             self._send(400, json.dumps({"ok": False, "error": "bad-json"}))
             return
@@ -146,8 +237,16 @@ class Handler(BaseHTTPRequestHandler):
         if not valid_target(target):
             self._send(400, json.dumps({"ok": False, "error": "bad-target"}))
             return
-        print("[CyberLab] فحص %s (%s) ..." % (target, profile), flush=True)
-        xml, error = run_nmap(target, profile)
+        if not SCAN_LOCK.acquire(blocking=False):
+            self._send(409, json.dumps({"ok": False,
+                                        "error": "scan-busy"}))
+            return
+        try:
+            print("[CyberLab] فحص %s (%s) ..." % (target, profile),
+                  flush=True)
+            xml, error = run_nmap(target, profile)
+        finally:
+            SCAN_LOCK.release()
         if error:
             self._send(500, json.dumps({"ok": False, "error": error}))
             return
@@ -180,28 +279,59 @@ def lan_ip():
 
 
 def main():
-    global TOKEN
+    global TOKEN, TOKEN_EXPIRES_AT, ALLOW_PUBLIC
     parser = argparse.ArgumentParser(description="CyberLab Link — laptop companion")
     parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--bind", default="",
+                        help="عنوان الربط (الافتراضي عنوان اللاب على الشبكة المحلية)")
     parser.add_argument("--token", default="",
-                        help="كود ربط ثابت (اختياري، الافتراضي بيتولد جديد كل مرة)")
+                        help="كود ربط ثابت 16 حرف على الأقل (اختياري)")
+    parser.add_argument("--ttl-minutes", type=int, default=120,
+                        help="صلاحية كود الربط بالدقائق (الافتراضي 120)")
+    parser.add_argument("--allow-public", action="store_true",
+                        help="اسمح بأهداف عامة مصرح بها رسميًا (خطر، مش افتراضي)")
+    parser.add_argument("--tls-cert", default="",
+                        help="شهادة TLS اختيارية (PEM)")
+    parser.add_argument("--tls-key", default="",
+                        help="مفتاح TLS الخاص (PEM)")
     args = parser.parse_args()
-
-    TOKEN = args.token or secrets.token_hex(4)  # 8 حروف/أرقام
+    if args.token and len(args.token) < 16:
+        parser.error("--token لازم يكون 16 حرف على الأقل")
+    if not (1 <= args.port <= 65535):
+        parser.error("--port غير صالح")
+    if not (5 <= args.ttl_minutes <= 1440):
+        parser.error("--ttl-minutes لازم بين 5 و1440")
+    TOKEN = args.token or secrets.token_hex(16)  # 32 hex chars, 128-bit
+    TOKEN_EXPIRES_AT = time.time() + args.ttl_minutes * 60
+    ALLOW_PUBLIC = bool(args.allow_public)
     ip = lan_ip()
+    bind = args.bind or ip
     print("=" * 52)
     print("  🛡️  CyberLab Link — أداة اللاب")
     print("=" * 52)
     print("  عنوان اللاب :  %s:%d" % (ip, args.port))
     print("  كود الربط   :  %s" % TOKEN)
+    print("  صلاحية الكود:  %d دقيقة" % args.ttl_minutes)
     print("  حطهم في تطبيق الفون: فحص الشبكة -> ربط اللاب")
+    print("  ⚠️  شغّل الأداة على شبكة موثوقة بس، واقفلها بعد ما تخلص.")
+    if ALLOW_PUBLIC:
+        print("  ⚠️  وضع الأهداف العامة شغال: افحص بس أهداف مصرح لك بيها رسميًا.")
     if shutil.which("nmap") is None:
         print("  ⚠️  Nmap مش متثبت على اللاب ده، الفحص مش هيشتغل")
         print("      ثبّته الأول وبعدين شغّل الأداة تاني")
     print("  للإيقاف: Ctrl+C")
     print("=" * 52, flush=True)
 
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
+    server = ThreadingHTTPServer((bind, args.port), Handler)
+    server.daemon_threads = True
+    if args.tls_cert or args.tls_key:
+        if not (args.tls_cert and args.tls_key):
+            parser.error("TLS محتاج --tls-cert و--tls-key مع بعض")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(args.tls_cert, args.tls_key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        print("[CyberLab] TLS شغال بشهادة مقدمة منك", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

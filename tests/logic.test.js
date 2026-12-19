@@ -400,14 +400,15 @@ test('v2.14 XP formula and level thresholds are deterministic', () => {
   };
   const stats = L.computeProfileStats(state);
   const ctf = L.CTF_CHALLENGES[0].points;
-  // done=4, completed machines=1, badges: first step + complete machine
-  // + Linux 50% + first CTF flag + vault = 5.
-  assert.equal(stats.doneSteps, 4);
-  assert.equal(stats.completedMachines, 1);
+  // v2.15 security caps: duplicate/blank step identities count once,
+  // tiny custom machines cannot farm completion XP, and progress uses
+  // the canonical 781-step denominator the server RPC also applies.
+  assert.equal(stats.doneSteps, 2);
+  assert.equal(stats.completedMachines, 0);
   assert.equal(stats.ctf_points, ctf);
-  assert.equal(stats.badges_count, 5);
-  assert.equal(stats.xp, 4 * 10 + 100 + ctf * 2 + 5 * 50);
-  assert.equal(stats.progress_percent, 67);
+  assert.equal(stats.badges_count, 3);
+  assert.equal(stats.xp, 2 * 10 + ctf * 2 + 3 * 50);
+  assert.equal(stats.progress_percent, 0);
   assert.equal(stats.level, L.levelForXp(stats.xp).level);
 });
 
@@ -420,4 +421,97 @@ test('v2.14 leaderboard ranking sorts XP, CTF, progress, username', () => {
   ]);
   assert.deepEqual(ranked.map(p => [p.rank, p.username]),
     [[1, 'top'], [2, 'beta'], [3, 'alpha'], [4, 'zeta']]);
+});
+
+
+test('v2.15 profile abuse validation', () => {
+  for (const reserved of ['admin', 'CyberLab', 'support', 'root']) {
+    assert.equal(L.validateUsername(reserved).error, 'reserved-username');
+  }
+  assert.equal(L.validatePublicProfileText('Ibrahim', 'Cyber student').ok, true);
+  for (const [name, bio] of [
+    ['<script>alert(1)</script>', ''],
+    ['Ibrahim', 'visit https://evil.example'],
+    ['Ibrahim', 'www.evil.example'],
+    ['Ibrahim\u202e', ''],
+    ['Ibrahim', 'bad\u0001bio']
+  ]) {
+    // Angle brackets are escaped at render; links/control/bidi are rejected.
+    if (!name.includes('<')) {
+      assert.equal(L.validatePublicProfileText(name, bio).ok, false);
+    }
+  }
+});
+
+test('v2.15 imported progress is allowlisted, capped and ID-safe', () => {
+  const payload = '<img src=x onerror=alert(1)>';
+  const incoming = {
+    schema: 'cyberlab-backup',
+    data: {
+      schema: 'cyberlab-progress',
+      profile: { name: payload, title: 'x'.repeat(500), bio: payload },
+      settings: { ctfSolved: ['b64', 'b64', 'not-a-challenge'],
+        link: { token: 'must-not-survive' } },
+      vault: { verifier: { data: 'must-not-survive' } },
+      machines: [{
+        id: 'x" onclick="alert(1)', name: payload, ip: payload,
+        status: 'rooted', notes: payload,
+        services: [{ port: 99999, protocol: payload, service: payload,
+          version: payload }],
+        steps: [{ id: 's" onclick="alert(1)', playbook: payload,
+          title: payload, cmd: payload, expect: payload, done: true,
+          note: payload }]
+      }]
+    }
+  };
+  const clean = L.parseBackup(incoming);
+  assert.equal(clean, null,
+    'backup whose only machine has an unsafe ID is rejected');
+  const built = L.buildProgressData(incoming.data);
+  assert.equal(built.machines.length, 0);
+  assert.deepEqual(built.settings.ctfSolved, ['b64']);
+  assert.equal(JSON.stringify(built).includes('must-not-survive'), false);
+  assert.ok(built.profile.title.length <= 120);
+  const safe = L.buildProgressData({
+    machines: [{ id: 'linux', name: payload, steps: [
+      { id: 'bad" id', title: payload, done: true }] }],
+    settings: { ctfSolved: ['b64', 'b64', 'fake'] }
+  });
+  assert.equal(safe.machines[0].steps[0].id, '');
+  assert.deepEqual(safe.settings.ctfSolved, ['b64']);
+});
+
+test('v2.15 XML parser caps hosts, services and field lengths', () => {
+  const host = '<host><status state="up"/><address addr="10.0.0.1" addrtype="ipv4"/>' +
+    '<hostnames><hostname name="' + 'h'.repeat(1000) + '"/></hostnames><ports>' +
+    Array.from({ length: 300 }, (_, i) =>
+      '<port protocol="tcp" portid="' + (i + 1) + '"><state state="open"/>' +
+      '<service name="svc" product="' + 'v'.repeat(1000) + '"/></port>').join('') +
+    '</ports></host>';
+  const parsed = L.parseNmapXml('<nmaprun>' + host.repeat(3) + '</nmaprun>');
+  assert.equal(parsed.ok, true);
+  assert.ok(parsed.hosts[0].hostname.length <= 253);
+  assert.equal(parsed.hosts[0].services.length, 256);
+  assert.ok(parsed.hosts[0].services[0].version.length <= 300);
+  assert.equal(L.parseNmapXml('x'.repeat(10000001)).error, 'xml-too-large');
+});
+
+test('v2.15 XP cannot be farmed with duplicate/custom machines', () => {
+  const steps = Array.from({ length: 500 }, (_, i) => ({
+    playbook: 'p', title: 'step-' + i, done: true
+  }));
+  const stats = L.computeProfileStats({
+    machines: [
+      { id: 'linux', steps },
+      { id: 'linux', steps },
+      { id: 'custom-1', steps },
+      { id: 'custom-2', steps }
+    ],
+    settings: { ctfSolved: L.CTF_CHALLENGES.map(c => c.id).concat(['fake']) },
+    vault: { verifier: { data: 'x' } }
+  });
+  assert.equal(stats.doneSteps, 275); // Linux cap 203 + one lab cap 72
+  assert.equal(stats.completedMachines, 2);
+  assert.equal(stats.ctf_points, 1625);
+  assert.ok(stats.xp <= 781 * 10 + 9 * 100 + 1625 * 2 + 17 * 50);
 });

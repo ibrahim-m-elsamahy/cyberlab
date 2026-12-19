@@ -26,17 +26,32 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.PublicKey;
 import java.security.SecureRandom;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -61,7 +76,16 @@ public class MainActivity extends Activity {
             "https://cdn.jsdelivr.net/gh/ibrahim-m-elsamahy/cyberlab@main/",
             "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/"
     };
-    private static final String BUNDLED_WEB_VERSION = "1.5.1";
+    private static final String BUNDLED_WEB_VERSION = "2.15.0";
+    /* ECDSA P-256 public key for signed web sync updates. The private
+       key lives outside the public repo; GitHub/CDN compromise alone
+       cannot forge an update this APK will install. */
+    private static final String UPDATE_PUBLIC_KEY_B64 =
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElf8e8pD4lnhXa1hm/xrZAxZwrSgo+oyFL33D8TpXWDzEuOs5B5nEDzV7IFNH91Ln3i8y4rGZtb6jClqQHmi0RA==";
+    private static final String SUPABASE_URL =
+            "https://ielgxaigvvcvnefszllo.supabase.co";
+    private static final String SUPABASE_PUBLISHABLE_KEY =
+            "sb_publishable_MOwSWw5ovTqybEUHVtVXRQ_ld1GsMKG";
     private static final String[] WEB_FILES = {
             "index.html", "css/styles.css", "js/logic.js",
             "js/app.js", "icon.svg", "manifest.json"
@@ -88,8 +112,14 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        settings.setDatabaseEnabled(false);
         settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSafeBrowsingEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(false);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
@@ -177,15 +207,18 @@ public class MainActivity extends Activity {
 
     private boolean handleUrl(Uri uri) {
         if (uri == null) {
-            return false;
+            return true;
         }
         String url = uri.toString();
-        if (url.startsWith("file://")) {
-            return false;
-        }
         String scheme = uri.getScheme();
-        if ("http".equals(scheme) || "https".equals(scheme)
-                || "mailto".equals(scheme) || "tel".equals(scheme)) {
+        if ("file".equals(scheme)) {
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            boolean ownWeb = path.startsWith(webDir().getAbsolutePath() + "/");
+            boolean bundled = url.startsWith("file:///android_asset/");
+            return !(ownWeb || bundled);
+        }
+        if ("https".equals(scheme) || "mailto".equals(scheme)
+                || "tel".equals(scheme)) {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));
             } catch (Exception e) {
@@ -193,7 +226,7 @@ public class MainActivity extends Activity {
             }
             return true;
         }
-        return false;
+        return true; // Block http and unknown schemes inside the WebView.
     }
 
     @Override
@@ -257,32 +290,68 @@ public class MainActivity extends Activity {
         return new File(getFilesDir(), "web");
     }
 
-    private void ensureWebUi() {
-        File index = new File(webDir(), "index.html");
-        if (index.exists()) {
-            return;
+    private int compareVersions(String a, String b) {
+        String[] pa = String.valueOf(a).split("\\.");
+        String[] pb = String.valueOf(b).split("\\.");
+        for (int i = 0; i < 3; i++) {
+            int va = i < pa.length ? parseVersionPart(pa[i]) : 0;
+            int vb = i < pb.length ? parseVersionPart(pb[i]) : 0;
+            if (va != vb) return va < vb ? -1 : 1;
         }
-        for (String name : WEB_FILES) {
-            try {
+        return 0;
+    }
+
+    private int parseVersionPart(String part) {
+        try {
+            return Math.max(0, Integer.parseInt(part.replaceAll("[^0-9].*$", "")));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void copyBundledWebUi() {
+        File staging = new File(getFilesDir(), "web_bundled");
+        deleteRecursive(staging);
+        try {
+            for (String name : WEB_FILES) {
                 InputStream in = getAssets().open(name);
-                File out = new File(webDir(), name);
-                if (out.getParentFile() != null) {
-                    out.getParentFile().mkdirs();
-                }
+                File out = new File(staging, name);
+                if (out.getParentFile() != null) out.getParentFile().mkdirs();
                 FileOutputStream fos = new FileOutputStream(out);
                 byte[] buf = new byte[8192];
                 int n;
-                while ((n = in.read(buf)) > 0) {
-                    fos.write(buf, 0, n);
-                }
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
                 fos.close();
                 in.close();
-            } catch (Exception ignored) {
-                // Bundled copy is best-effort; update check can refill.
             }
+            File old = new File(getFilesDir(), "web_old");
+            deleteRecursive(old);
+            if (webDir().exists() && !webDir().renameTo(old)) {
+                throw new Exception("cannot stage bundled UI");
+            }
+            if (!staging.renameTo(webDir())) {
+                if (old.exists()) old.renameTo(webDir());
+                throw new Exception("cannot install bundled UI");
+            }
+            deleteRecursive(old);
+            getSharedPreferences("cyberlab", MODE_PRIVATE).edit()
+                    .putString("web_version", BUNDLED_WEB_VERSION).commit();
+        } catch (Exception ignored) {
+            deleteRecursive(staging);
         }
-        getSharedPreferences("cyberlab", MODE_PRIVATE).edit()
-                .putString("web_version", BUNDLED_WEB_VERSION).apply();
+    }
+
+    private void ensureWebUi() {
+        SharedPreferences prefs = getSharedPreferences("cyberlab", MODE_PRIVATE);
+        String current = prefs.getString("web_version", "");
+        boolean complete = true;
+        for (String name : WEB_FILES) {
+            File f = new File(webDir(), name);
+            if (!f.exists() || f.length() < 20) complete = false;
+        }
+        if (!complete || compareVersions(BUNDLED_WEB_VERSION, current) > 0) {
+            copyBundledWebUi();
+        }
     }
 
     private void loadWebUi() {
@@ -299,25 +368,24 @@ public class MainActivity extends Activity {
             String data = "";
             if (jsValue != null && jsValue.length() > 2
                     && !"null".equals(jsValue)) {
-                // evaluateJavascript returns a JSON-quoted string.
                 data = new org.json.JSONTokener(jsValue).nextValue().toString();
             }
+            if (data.length() > 5000000) data = "";
             File out = new File(getFilesDir(), "migrated-data.json");
             FileOutputStream fos = new FileOutputStream(out);
             fos.write(data.getBytes(StandardCharsets.UTF_8));
             fos.close();
         } catch (Exception ignored) {
-            // No old data: fresh start is fine.
         }
         getSharedPreferences("cyberlab", MODE_PRIVATE).edit()
-                .putBoolean("data_migrated", true).apply();
+                .putBoolean("data_migrated", true).commit();
     }
 
     private String[] resolveUpdateBases() {
         try {
             String json = fetchText(
                     "https://api.github.com/repos/ibrahim-m-elsamahy/"
-                            + "cyberlab/commits/main");
+                            + "cyberlab/commits/main", 262144);
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("\"sha\"\\s*:\\s*\"([0-9a-f]{40})\"")
                     .matcher(json);
@@ -330,76 +398,93 @@ public class MainActivity extends Activity {
                 };
             }
         } catch (Exception ignored) {
-            // API unavailable/rate-limited: mirrors below still work.
         }
         return UPDATE_BASES;
     }
 
-    private String fetchFromBases(String[] bases, String path) throws Exception {
-        Exception last = null;
-        for (String base : bases) {
-            try {
-                return fetchText(base + path + "?t="
-                        + System.currentTimeMillis());
-            } catch (Exception e) {
-                last = e;
-            }
-        }
-        throw last != null ? last : new Exception("no update source");
-    }
-
-    private String fetchText(String url) throws Exception {
+    private byte[] fetchBytes(String url, int maxBytes) throws Exception {
         HttpURLConnection conn =
                 (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(30000);
+        conn.setInstanceFollowRedirects(false);
         conn.setRequestProperty("Cache-Control", "no-cache");
-            conn.setRequestProperty("User-Agent", "CyberLab-Android");
+        conn.setRequestProperty("User-Agent", "CyberLab-Android");
         try {
             if (conn.getResponseCode() != 200) {
                 throw new Exception("HTTP " + conn.getResponseCode());
             }
-            BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    conn.getInputStream(), StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append('\n');
+            InputStream in = conn.getInputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (out.size() + n > maxBytes) {
+                    throw new Exception("update file too large");
+                }
+                out.write(buf, 0, n);
             }
-            reader.close();
-            return sb.toString();
+            in.close();
+            return out.toByteArray();
         } finally {
             conn.disconnect();
         }
     }
 
-    private void writeText(File file, String text) throws Exception {
-        if (file.getParentFile() != null) {
-            file.getParentFile().mkdirs();
+    private String fetchText(String url, int maxBytes) throws Exception {
+        return new String(fetchBytes(url, maxBytes), StandardCharsets.UTF_8);
+    }
+
+    private String sha256Hex(byte[] data) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : digest) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    private boolean verifyUpdateSignature(JSONObject info, String version)
+            throws Exception {
+        JSONObject files = info.optJSONObject("files");
+        String signatureB64 = info.optString("signature", "");
+        if (files == null || signatureB64.isEmpty()) return false;
+        List<String> names = Arrays.asList(WEB_FILES);
+        Collections.sort(names);
+        StringBuilder canonical = new StringBuilder(version).append('\n');
+        for (String name : names) {
+            String hash = files.optString(name, "");
+            if (!hash.matches("[0-9a-f]{64}")) return false;
+            canonical.append(name).append(':').append(hash).append('\n');
         }
+        PublicKey key = KeyFactory.getInstance("EC").generatePublic(
+                new X509EncodedKeySpec(Base64.decode(
+                        UPDATE_PUBLIC_KEY_B64, Base64.DEFAULT)));
+        Signature verifier = Signature.getInstance("SHA256withECDSA");
+        verifier.initVerify(key);
+        verifier.update(canonical.toString().getBytes(StandardCharsets.UTF_8));
+        return verifier.verify(Base64.decode(signatureB64, Base64.DEFAULT));
+    }
+
+    private void writeBytes(File file, byte[] data) throws Exception {
+        if (file.getParentFile() != null) file.getParentFile().mkdirs();
         FileOutputStream fos = new FileOutputStream(file);
-        fos.write(text.getBytes(StandardCharsets.UTF_8));
+        fos.write(data);
         fos.close();
     }
 
     private void deleteRecursive(File file) {
-        if (file == null || !file.exists()) {
-            return;
-        }
+        if (file == null || !file.exists()) return;
         File[] kids = file.listFiles();
         if (kids != null) {
-            for (File kid : kids) {
-                deleteRecursive(kid);
-            }
+            for (File kid : kids) deleteRecursive(kid);
         }
         file.delete();
     }
 
-    /** Check GitHub for a newer web UI; swap it in atomically. */
+    /** Download only a newer, signed, hash-verified web bundle. All
+        files in one attempt come from the same base; a stale or mixed
+        CDN response can never partially install. */
     private void checkForWebUpdate(final boolean manual) {
-        if (updateCheckRunning) {
-            return;
-        }
+        if (updateCheckRunning) return;
         updateCheckRunning = true;
         new Thread(new Runnable() {
             @Override
@@ -407,59 +492,96 @@ public class MainActivity extends Activity {
                 String message = null;
                 boolean updated = false;
                 try {
-                    String[] bases = resolveUpdateBases();
-                    String manifest = fetchFromBases(bases, "update.json");
-                    JSONObject info = new JSONObject(manifest);
-                    String remote = info.optString("version", "");
-                    String notes = info.optString("notes", "");
                     SharedPreferences prefs =
                             getSharedPreferences("cyberlab", MODE_PRIVATE);
                     String current = prefs.getString(
                             "web_version", BUNDLED_WEB_VERSION);
-                    if (remote.isEmpty() || remote.equals(current)) {
-                        if (manual) {
-                            message = "انت على آخر نسخة (" + current + ") ✅";
-                        }
-                    } else {
-                        File staging = new File(getFilesDir(), "web_new");
-                        deleteRecursive(staging);
-                        for (String name : WEB_FILES) {
-                            String body = fetchFromBases(bases, name);
-                            if (body.length() < 50) {
-                                throw new Exception("short file " + name);
+                    Exception last = null;
+                    boolean sawCurrent = false;
+                    for (String base : resolveUpdateBases()) {
+                        try {
+                            String manifest = fetchText(
+                                    base + "update.json?t="
+                                            + System.currentTimeMillis(),
+                                    262144);
+                            JSONObject info = new JSONObject(manifest);
+                            String remote = info.optString("version", "");
+                            String notes = info.optString("notes", "");
+                            if (!remote.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
+                                throw new Exception("bad version");
                             }
-                            writeText(new File(staging, name), body);
+                            if (compareVersions(remote, current) <= 0) {
+                                sawCurrent = true;
+                                continue;
+                            }
+                            if (!verifyUpdateSignature(info, remote)) {
+                                throw new Exception("bad update signature");
+                            }
+                            JSONObject hashes = info.getJSONObject("files");
+                            File staging = new File(getFilesDir(), "web_new");
+                            deleteRecursive(staging);
+                            int total = 0;
+                            for (String name : WEB_FILES) {
+                                byte[] body = fetchBytes(
+                                        base + name + "?t="
+                                                + System.currentTimeMillis(),
+                                        2097152);
+                                total += body.length;
+                                if (body.length < 20 || total > 6291456) {
+                                    throw new Exception("bad update size");
+                                }
+                                if (!sha256Hex(body).equals(
+                                        hashes.optString(name, ""))) {
+                                    throw new Exception("hash mismatch " + name);
+                                }
+                                writeBytes(new File(staging, name), body);
+                            }
+                            byte[] indexBytes = new byte[(int) Math.min(
+                                    262144, new File(staging, "index.html")
+                                            .length())];
+                            FileInputStream idxIn = new FileInputStream(
+                                    new File(staging, "index.html"));
+                            int idxRead = idxIn.read(indexBytes);
+                            idxIn.close();
+                            String index = new String(indexBytes, 0,
+                                    Math.max(0, idxRead),
+                                    StandardCharsets.UTF_8);
+                            if (!index.contains("CyberLab")) {
+                                throw new Exception("bad index");
+                            }
+                            File old = new File(getFilesDir(), "web_old");
+                            deleteRecursive(old);
+                            if (webDir().exists()
+                                    && !webDir().renameTo(old)) {
+                                throw new Exception("swap failed");
+                            }
+                            if (!staging.renameTo(webDir())) {
+                                if (old.exists()) old.renameTo(webDir());
+                                throw new Exception("swap failed");
+                            }
+                            deleteRecursive(old);
+                            prefs.edit().putString("web_version", remote)
+                                    .commit();
+                            updated = true;
+                            message = "وصل تحديث موقّع ومتحقق منه 🎉 نسخة "
+                                    + remote
+                                    + (notes.isEmpty() ? "" : "\n" + notes);
+                            break;
+                        } catch (Exception e) {
+                            last = e;
                         }
-                        BufferedReader idxReader = new BufferedReader(
-                                new InputStreamReader(new FileInputStream(
-                                        new File(staging, "index.html")),
-                                        StandardCharsets.UTF_8));
-                        StringBuilder idxSb = new StringBuilder();
-                        String idxLine;
-                        while ((idxLine = idxReader.readLine()) != null) {
-                            idxSb.append(idxLine);
-                        }
-                        idxReader.close();
-                        if (!idxSb.toString().contains("CyberLab")) {
-                            throw new Exception("bad index");
-                        }
-                        File old = new File(getFilesDir(), "web_old");
-                        deleteRecursive(old);
-                        webDir().renameTo(old);
-                        if (!staging.renameTo(webDir())) {
-                            old.renameTo(webDir());
-                            throw new Exception("swap failed");
-                        }
-                        deleteRecursive(old);
-                        prefs.edit().putString("web_version", remote).apply();
-                        updated = true;
-                        message = "وصل تحديث جديد من رفاعي 🎉 نسخة " + remote
-                                + (notes.isEmpty() ? "" : "\n" + notes);
+                    }
+                    if (!updated && manual) {
+                        message = sawCurrent
+                            ? "انت على آخر نسخة (" + current + ") ✅"
+                            : "التحديث ما عدّاش التحقق أو الشبكة مش متاحة، ونسختك الحالية زي ما هي";
+                    }
+                    if (!updated && !sawCurrent && last != null && manual) {
+                        // Message above already explains without leaking detail.
                     }
                 } catch (Exception e) {
                     if (manual) {
-                        message = "مش قادر أوصل لـ GitHub دلوقت، "
-                                + "اتأكد من النت وجرّب تاني";
+                        message = "التحديث ما عدّاش التحقق، ونسختك الحالية زي ما هي";
                     }
                 }
                 updateCheckRunning = false;
@@ -471,9 +593,7 @@ public class MainActivity extends Activity {
                         public void run() {
                             Toast.makeText(MainActivity.this, fMessage,
                                     Toast.LENGTH_LONG).show();
-                            if (fUpdated) {
-                                loadWebUi();
-                            }
+                            if (fUpdated) loadWebUi();
                         }
                     });
                 }
@@ -488,6 +608,11 @@ public class MainActivity extends Activity {
         public void saveFile(String filename, String content) {
             final String safeName = sanitizeFilename(filename);
             final String text = content == null ? "" : content;
+            if (text.length() > 5000000) {
+                Toast.makeText(MainActivity.this, "الملف كبير قوي للحفظ الآمن",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             new Thread(new Runnable() {
                 @Override
                 public void run() {
@@ -508,21 +633,31 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String vaultEncrypt(String password, String plaintext) {
+            return vaultEncryptV2(password, plaintext, 150000);
+        }
+
+        @JavascriptInterface
+        public String vaultEncryptV2(String password, String plaintext,
+                                     int iterations) {
             try {
+                int rounds = Math.min(2000000, Math.max(100000, iterations));
                 SecureRandom random = new SecureRandom();
                 byte[] salt = new byte[16];
                 byte[] iv = new byte[12];
                 random.nextBytes(salt);
                 random.nextBytes(iv);
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password, salt),
+                cipher.init(Cipher.ENCRYPT_MODE,
+                        deriveKey(password, salt, rounds),
                         new GCMParameterSpec(128, iv));
                 byte[] data = cipher.doFinal(
-                        (plaintext == null ? "" : plaintext).getBytes(StandardCharsets.UTF_8));
+                        (plaintext == null ? "" : plaintext)
+                                .getBytes(StandardCharsets.UTF_8));
                 JSONObject out = new JSONObject();
                 out.put("salt", Base64.encodeToString(salt, Base64.NO_WRAP));
                 out.put("iv", Base64.encodeToString(iv, Base64.NO_WRAP));
                 out.put("data", Base64.encodeToString(data, Base64.NO_WRAP));
+                out.put("iterations", rounds);
                 return out.toString();
             } catch (Exception e) {
                 return "";
@@ -530,13 +665,25 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String vaultDecrypt(String password, String saltB64, String ivB64, String dataB64) {
+        public String vaultDecrypt(String password, String saltB64,
+                                   String ivB64, String dataB64) {
+            return vaultDecryptV2(password, saltB64, ivB64, dataB64, 150000);
+        }
+
+        @JavascriptInterface
+        public String vaultDecryptV2(String password, String saltB64,
+                                     String ivB64, String dataB64,
+                                     int iterations) {
             try {
+                int rounds = Math.min(2000000, Math.max(100000, iterations));
                 byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
                 byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
                 byte[] data = Base64.decode(dataB64, Base64.NO_WRAP);
+                if (salt.length < 12 || salt.length > 64 || iv.length != 12
+                        || data.length > 5000000) return "";
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(Cipher.DECRYPT_MODE, deriveKey(password, salt),
+                cipher.init(Cipher.DECRYPT_MODE,
+                        deriveKey(password, salt, rounds),
                         new GCMParameterSpec(128, iv));
                 return new String(cipher.doFinal(data), StandardCharsets.UTF_8);
             } catch (Exception e) {
@@ -561,10 +708,27 @@ public class MainActivity extends Activity {
                     String text = "";
                     HttpURLConnection conn = null;
                     try {
-                        conn = (HttpURLConnection) new URL(url).openConnection();
-                        conn.setRequestMethod(method == null ? "GET" : method);
+                        URL target = new URL(url);
+                        String path = target.getPath();
+                        String verb = method == null ? "GET" : method;
+                        if (!"http".equals(target.getProtocol())
+                                || !isPrivateHost(target.getHost())
+                                || target.getPort() < 1
+                                || target.getPort() > 65535
+                                || !("/ping".equals(path)
+                                    || "/scan".equals(path)
+                                    || "/last".equals(path))
+                                || !("GET".equals(verb)
+                                    || "POST".equals(verb))
+                                || (body != null && body.length() > 16384)
+                                || (token != null && token.length() > 128)) {
+                            throw new Exception("blocked laptop request");
+                        }
+                        conn = (HttpURLConnection) target.openConnection();
+                        conn.setRequestMethod(verb);
                         conn.setConnectTimeout(8000);
-                        conn.setReadTimeout(660000);
+                        conn.setReadTimeout(330000);
+                        conn.setInstanceFollowRedirects(false);
                         if (token != null && !token.isEmpty()) {
                             conn.setRequestProperty("X-CyberLab-Token", token);
                         }
@@ -582,23 +746,24 @@ public class MainActivity extends Activity {
                         InputStream in = status >= 400
                                 ? conn.getErrorStream() : conn.getInputStream();
                         if (in != null) {
-                            BufferedReader reader = new BufferedReader(
-                                    new InputStreamReader(in, StandardCharsets.UTF_8));
-                            StringBuilder sb = new StringBuilder();
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                sb.append(line).append('\n');
+                            ByteArrayOutputStream out = new ByteArrayOutputStream();
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                if (out.size() + n > 10485760) {
+                                    throw new Exception("response too large");
+                                }
+                                out.write(buf, 0, n);
                             }
-                            reader.close();
-                            text = sb.toString();
+                            in.close();
+                            text = new String(out.toByteArray(),
+                                    StandardCharsets.UTF_8);
                         }
                     } catch (Exception e) {
                         status = 0;
                         text = e.getClass().getSimpleName();
                     } finally {
-                        if (conn != null) {
-                            conn.disconnect();
-                        }
+                        if (conn != null) conn.disconnect();
                     }
                     final int fStatus = status;
                     final String js = "window.__clHttp && window.__clHttp("
@@ -617,6 +782,189 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        private boolean isPrivateHost(String host) {
+            if (host == null || host.isEmpty()) return false;
+            if (host.endsWith(".local")) return true;
+            String[] parts = host.split("\\.");
+            if (parts.length != 4) return false;
+            int[] o = new int[4];
+            try {
+                for (int i = 0; i < 4; i++) {
+                    o[i] = Integer.parseInt(parts[i]);
+                    if (o[i] < 0 || o[i] > 255) return false;
+                }
+            } catch (Exception e) {
+                return false;
+            }
+            return o[0] == 10 || o[0] == 127
+                    || (o[0] == 172 && o[1] >= 16 && o[1] <= 31)
+                    || (o[0] == 192 && o[1] == 168)
+                    || (o[0] == 169 && o[1] == 254)
+                    || (o[0] == 100 && o[1] >= 64 && o[1] <= 127);
+        }
+
+        @JavascriptInterface
+        public void ackMigratedData() {
+            File in = new File(getFilesDir(), "migrated-data.json");
+            if (in.exists()) in.delete();
+        }
+
+        /* Refresh token stays native: encrypted with an Android
+           Keystore AES-GCM key, never returned to JavaScript. Native
+           refresh calls only the hard-coded Supabase host and returns
+           the short-lived access token + public user fields. */
+        @JavascriptInterface
+        public void secureSetSession(String refreshToken, String userJson) {
+            try {
+                if (refreshToken == null || refreshToken.isEmpty()
+                        || refreshToken.length() > 4096) return;
+                JSONObject user = new JSONObject(userJson == null ? "{}" : userJson);
+                JSONObject cleanUser = new JSONObject();
+                cleanUser.put("id", user.optString("id", ""));
+                cleanUser.put("email", user.optString("email", ""));
+                if (cleanUser.getString("id").isEmpty()
+                        || cleanUser.getString("email").isEmpty()) return;
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.ENCRYPT_MODE, sessionKey());
+                byte[] iv = cipher.getIV();
+                byte[] data = cipher.doFinal(
+                        refreshToken.getBytes(StandardCharsets.UTF_8));
+                getSharedPreferences("cyberlab_secure", MODE_PRIVATE).edit()
+                        .putString("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+                        .putString("refresh", Base64.encodeToString(data, Base64.NO_WRAP))
+                        .putString("user", cleanUser.toString())
+                        .commit();
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public String secureSessionUser() {
+            SharedPreferences prefs =
+                    getSharedPreferences("cyberlab_secure", MODE_PRIVATE);
+            if (!prefs.contains("refresh")) return "null";
+            return prefs.getString("user", "null");
+        }
+
+        @JavascriptInterface
+        public void secureClearSession() {
+            getSharedPreferences("cyberlab_secure", MODE_PRIVATE)
+                    .edit().clear().commit();
+        }
+
+        @JavascriptInterface
+        public void secureRefresh() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String result = "null";
+                    HttpURLConnection conn = null;
+                    try {
+                        SharedPreferences prefs = getSharedPreferences(
+                                "cyberlab_secure", MODE_PRIVATE);
+                        byte[] iv = Base64.decode(
+                                prefs.getString("iv", ""), Base64.NO_WRAP);
+                        byte[] data = Base64.decode(
+                                prefs.getString("refresh", ""), Base64.NO_WRAP);
+                        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                        cipher.init(Cipher.DECRYPT_MODE, sessionKey(),
+                                new GCMParameterSpec(128, iv));
+                        String refresh = new String(cipher.doFinal(data),
+                                StandardCharsets.UTF_8);
+                        JSONObject payload = new JSONObject();
+                        payload.put("refresh_token", refresh);
+                        conn = (HttpURLConnection) new URL(SUPABASE_URL
+                                + "/auth/v1/token?grant_type=refresh_token")
+                                .openConnection();
+                        conn.setRequestMethod("POST");
+                        conn.setConnectTimeout(10000);
+                        conn.setReadTimeout(30000);
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setRequestProperty("apikey",
+                                SUPABASE_PUBLISHABLE_KEY);
+                        conn.setRequestProperty("Content-Type",
+                                "application/json");
+                        conn.setDoOutput(true);
+                        OutputStream out = conn.getOutputStream();
+                        out.write(payload.toString()
+                                .getBytes(StandardCharsets.UTF_8));
+                        out.close();
+                        if (conn.getResponseCode() != 200) {
+                            throw new Exception("refresh rejected");
+                        }
+                        ByteArrayOutputStream body = new ByteArrayOutputStream();
+                        InputStream in = conn.getInputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            if (body.size() + n > 262144) {
+                                throw new Exception("refresh too large");
+                            }
+                            body.write(buf, 0, n);
+                        }
+                        in.close();
+                        JSONObject response = new JSONObject(
+                                new String(body.toByteArray(),
+                                        StandardCharsets.UTF_8));
+                        String newRefresh = response.optString(
+                                "refresh_token", "");
+                        JSONObject user = response.optJSONObject("user");
+                        if (newRefresh.isEmpty() || user == null) {
+                            throw new Exception("bad refresh response");
+                        }
+                        secureSetSession(newRefresh, user.toString());
+                        JSONObject clean = new JSONObject();
+                        clean.put("access_token",
+                                response.optString("access_token", ""));
+                        clean.put("expires_in",
+                                response.optInt("expires_in", 3600));
+                        JSONObject cleanUser = new JSONObject();
+                        cleanUser.put("id", user.optString("id", ""));
+                        cleanUser.put("email", user.optString("email", ""));
+                        clean.put("user", cleanUser);
+                        result = clean.toString();
+                    } catch (Exception ignored) {
+                        result = "null";
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                    final String js = "window.__clSecureRefresh && "
+                            + "window.__clSecureRefresh("
+                            + JSONObject.quote(result) + ")";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (webView != null) {
+                                webView.evaluateJavascript(js, null);
+                            }
+                        }
+                    });
+                }
+            }).start();
+        }
+
+        private javax.crypto.SecretKey sessionKey() throws Exception {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            String alias = "cyberlab_session_key";
+            if (store.containsAlias(alias)) {
+                return ((KeyStore.SecretKeyEntry) store.getEntry(alias, null))
+                        .getSecretKey();
+            }
+            javax.crypto.KeyGenerator generator =
+                    javax.crypto.KeyGenerator.getInstance(
+                            KeyProperties.KEY_ALGORITHM_AES,
+                            "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(alias,
+                    KeyProperties.PURPOSE_ENCRYPT
+                            | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(
+                            KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+            return generator.generateKey();
+        }
 
         @JavascriptInterface
         public String getWebVersion() {
@@ -650,9 +998,11 @@ public class MainActivity extends Activity {
             }
         }
 
-        private SecretKeySpec deriveKey(String password, byte[] salt) throws Exception {
+        private SecretKeySpec deriveKey(String password, byte[] salt,
+                                        int iterations) throws Exception {
             PBEKeySpec spec = new PBEKeySpec(
-                    (password == null ? "" : password).toCharArray(), salt, 150000, 256);
+                    (password == null ? "" : password).toCharArray(), salt,
+                    iterations, 256);
             byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                     .generateSecret(spec).getEncoded();
             return new SecretKeySpec(key, "AES");
@@ -667,6 +1017,11 @@ public class MainActivity extends Activity {
             }
             if (name.length() > 100) {
                 name = name.substring(0, 100);
+            }
+            String lower = name.toLowerCase(java.util.Locale.US);
+            if (!(lower.endsWith(".json") || lower.endsWith(".md")
+                    || lower.endsWith(".txt"))) {
+                name = name + ".txt";
             }
             return name;
         }

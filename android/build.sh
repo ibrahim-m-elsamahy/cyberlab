@@ -1,68 +1,71 @@
 #!/usr/bin/env bash
-# Build CyberLab_Phone_v1.6.apk by hand (no Gradle).
-# Tools live in ~/workspace/tools (Temurin JDK 17 + Android platform 35 / build-tools 35).
+# Build CyberLab Phone APK v1.7 by hand (no Gradle).
+# The signing keystore is intentionally outside this public repo.
+# Required env:
+#   CYBERLAB_KEYSTORE=/path/to/existing.keystore
+#   CYBERLAB_KEYSTORE_PASS=...
+# Optional env: CYBERLAB_TOOLS, CYBERLAB_OUT_APK
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-TOOLS="$HOME/workspace/tools"
+REPO="$(cd "$ROOT/.." && pwd)"
+TOOLS="${CYBERLAB_TOOLS:-$HOME/workspace/tools}"
 export JAVA_HOME="$TOOLS/jdk17"
 export PATH="$JAVA_HOME/bin:$PATH"
 export JAVA_TOOL_OPTIONS="-Xmx512m"
 
 ANDROID_JAR="$TOOLS/android-sdk/platforms/android-35/android.jar"
 BT="$TOOLS/android-sdk/build-tools/35.0.0"
-SRC="$HOME/workspace/your_files/cyberlab/CyberLabPhone"
-OUT_APK="$HOME/workspace/your_files/cyberlab/CyberLab_Phone_v1.6.apk"
+OUT_APK="${CYBERLAB_OUT_APK:-$HOME/workspace/your_files/cyberlab/CyberLab_Phone_v1.7.apk}"
+KEYSTORE="${CYBERLAB_KEYSTORE:-$HOME/workspace/cyberlab-android/debug.keystore}"
+
+if [ ! -f "$KEYSTORE" ]; then
+  echo "Signing keystore missing: $KEYSTORE" >&2
+  echo "Refusing to generate a new signer; updates would not install over existing CyberLab." >&2
+  exit 1
+fi
+if [ -z "${CYBERLAB_KEYSTORE_PASS:-}" ]; then
+  echo "Set CYBERLAB_KEYSTORE_PASS in the environment." >&2
+  exit 1
+fi
 
 cd "$ROOT"
-rm -rf build
-mkdir -p build/classes build/dex build/compiled
-
-# Refresh web assets from the phone source so the APK always carries the latest copy.
-mkdir -p assets/css assets/js
-cp "$SRC/index.html" assets/
-cp "$SRC/css/styles.css" assets/css/
-cp "$SRC/js/logic.js" assets/js/
-cp "$SRC/js/app.js" assets/js/
-cp "$SRC/manifest.json" assets/
-cp "$SRC/icon.svg" assets/
+rm -rf build assets
+mkdir -p build/classes build/dex build/compiled assets/css assets/js
+cp "$REPO/index.html" assets/
+cp "$REPO/css/styles.css" assets/css/
+cp "$REPO/js/logic.js" assets/js/
+cp "$REPO/js/app.js" assets/js/
+cp "$REPO/manifest.json" assets/
+cp "$REPO/icon.svg" assets/
 
 echo "== javac =="
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d build/classes \
-  src/com/ibrahim/cyberlab/MainActivity.java
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
+  -d build/classes src/com/ibrahim/cyberlab/MainActivity.java
 
 echo "== d8 =="
 "$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex \
   $(find build/classes -name '*.class')
 
-echo "== aapt2 compile =="
+echo "== aapt2 compile/link =="
 "$BT/aapt2" compile --dir res -o build/compiled/res.zip
-
-echo "== aapt2 link =="
 "$BT/aapt2" link -o build/unsigned.apk \
   -I "$ANDROID_JAR" \
   --manifest AndroidManifest.xml \
   -A assets \
   build/compiled/res.zip
 
-echo "== add classes.dex (stored) =="
 (cd build/dex && zip -q -0 ../unsigned.apk classes.dex)
-
-echo "== zipalign =="
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
-
-if [ ! -f debug.keystore ]; then
-  echo "== generate debug keystore (kept for future updates) =="
-  keytool -genkeypair -keystore debug.keystore -alias androiddebugkey \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass android -keypass android \
-    -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-fi
-
-echo "== apksigner sign =="
-"$BT/apksigner" sign --ks debug.keystore \
-  --ks-pass pass:android --key-pass pass:android \
+mkdir -p "$(dirname "$OUT_APK")"
+"$BT/apksigner" sign --ks "$KEYSTORE" \
+  --ks-pass "pass:$CYBERLAB_KEYSTORE_PASS" \
+  --key-pass "pass:$CYBERLAB_KEYSTORE_PASS" \
   --out "$OUT_APK" build/aligned.apk
 
-echo "Built: $OUT_APK"
+echo "== verify =="
+"$BT/apksigner" verify --verbose --print-certs "$OUT_APK"
+"$BT/zipalign" -c -p 4 "$OUT_APK"
+"$BT/aapt2" dump badging "$OUT_APK" | head -5
+sha256sum "$OUT_APK"
 ls -lh "$OUT_APK"

@@ -5,3 +5,8 @@
 node_modules/
 android/build/
 android/assets/
+*.pem
+*.key
+.env
+.env.*
+__pycache__/

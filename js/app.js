@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.14.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.15.0 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -280,30 +280,49 @@
     if (['quick', 'full', 'ping'].indexOf(s.settings.link.profile) === -1) {
       s.settings.link.profile = 'full';
     }
-    ['name', 'title', 'bio'].forEach(function (k) { s.profile[k] = String(s.profile[k] || ''); });
-    s.machines = (Array.isArray(raw.machines) ? raw.machines : [])
+    /* v2.15: laptop token is session-only, never persisted/synced. */
+    s.settings.link.token = '';
+    ['name', 'title', 'bio'].forEach(function (k) {
+      s.profile[k] = String(s.profile[k] || '').slice(0, 500);
+    });
+    s.machines = (Array.isArray(raw.machines) ? raw.machines.slice(0, 100) : [])
       .filter(function (m) { return m && typeof m === 'object'; })
       .map(function (m) {
-        m.id = (typeof m.id === 'string' && m.id) ? m.id : uid();
-        m.name = String(m.name || 'ماشين من غير اسم');
-        m.ip = String(m.ip || '');
-        m.os = String(m.os || '');
+        m.id = (typeof m.id === 'string' &&
+          /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(m.id)) ? m.id : uid();
+        m.name = String(m.name || 'ماشين من غير اسم').slice(0, 120);
+        m.ip = String(m.ip || '').slice(0, 64);
+        m.os = String(m.os || '').slice(0, 120);
         if (DIFFS.indexOf(m.difficulty) === -1) m.difficulty = 'متوسطة';
         if (!STATUSES[m.status]) m.status = 'todo';
-        m.notes = String(m.notes || '');
-        m.services = (Array.isArray(m.services) ? m.services : []).map(function (svc) {
-          return { port: Number(svc.port) || 0, protocol: String(svc.protocol || 'tcp'),
-            service: String(svc.service || ''), version: String(svc.version || '') };
-        }).filter(function (svc) { return svc.port > 0; });
-        m.steps = (Array.isArray(m.steps) ? m.steps : []).map(function (st) {
-          return { id: (typeof st.id === 'string' && st.id) ? st.id : uid(),
-            playbook: String(st.playbook || ''), title: String(st.title || ''),
-            cmd: String(st.cmd || ''), expect: String(st.expect || ''),
-            done: !!st.done, note: String(st.note || '') };
-        });
+        m.notes = String(m.notes || '').slice(0, 4000);
+        m.services = (Array.isArray(m.services) ? m.services.slice(0, 256) : [])
+          .map(function (svc) {
+            svc = svc || {};
+            return { port: Math.min(65535, Math.max(0, Number(svc.port) || 0)),
+              protocol: String(svc.protocol || 'tcp').slice(0, 16),
+              service: String(svc.service || '').slice(0, 100),
+              version: String(svc.version || '').slice(0, 300) };
+          }).filter(function (svc) { return svc.port > 0; });
+        m.steps = (Array.isArray(m.steps) ? m.steps.slice(0, 500) : [])
+          .map(function (st) {
+            st = st || {};
+            return { id: (typeof st.id === 'string' &&
+                /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(st.id)) ? st.id : uid(),
+              playbook: String(st.playbook || '').slice(0, 200),
+              title: String(st.title || '').slice(0, 300),
+              cmd: String(st.cmd || '').slice(0, 2000),
+              expect: String(st.expect || '').slice(0, 1000),
+              done: !!st.done, note: String(st.note || '').slice(0, 2000) };
+          });
         m.createdAt = Number(m.createdAt) || Date.now();
         return m;
       });
+    var seenMachineIds = {};
+    s.machines = s.machines.filter(function (m) {
+      if (seenMachineIds[m.id]) return false;
+      seenMachineIds[m.id] = true; return true;
+    });
     if (!(raw.settings && raw.settings.linuxMachineV1)) {
       s.settings.linuxMachineV1 = true;
       if (!s.machines.some(function (m) { return m.id === 'linux'; })) {
@@ -375,10 +394,26 @@
       s.settings.famousLabMapV211 = true;
     }
     if (raw.vault && typeof raw.vault === 'object') {
-      s.vault.verifier = raw.vault.verifier || null;
+      function cleanBox(box) {
+        if (!box || typeof box !== 'object') return null;
+        var out = { salt: String(box.salt || ''), iv: String(box.iv || ''),
+          data: String(box.data || ''),
+          iterations: Math.min(2000000, Math.max(100000,
+            Number(box.iterations) || 150000)) };
+        return /^[A-Za-z0-9+/=]+$/.test(out.salt) &&
+          /^[A-Za-z0-9+/=]+$/.test(out.iv) &&
+          /^[A-Za-z0-9+/=]+$/.test(out.data) &&
+          out.salt.length <= 128 && out.iv.length <= 128 &&
+          out.data.length <= 5000000 ? out : null;
+      }
+      s.vault.verifier = cleanBox(raw.vault.verifier);
       s.vault.notes = (Array.isArray(raw.vault.notes) ? raw.vault.notes : [])
-        .filter(function (n) { return n && n.id && n.data; });
-      s.vault.count = Number(raw.vault.count) || 0;
+        .map(function (n) {
+          return n && n.id === 'vault-data'
+            ? { id: 'vault-data', data: cleanBox(n.data) } : null;
+        }).filter(function (n) { return n && n.data; });
+      s.vault.count = Math.max(0, Math.min(10000,
+        Number(raw.vault.count) || 0));
     }
     return s;
   }
@@ -392,6 +427,9 @@
         if (migrated) {
           var restored = normalizeState(JSON.parse(migrated));
           localStorage.setItem(KEY, JSON.stringify(restored));
+          if (window.AndroidBridge.ackMigratedData) {
+            window.AndroidBridge.ackMigratedData();
+          }
           return restored;
         }
       }
@@ -476,10 +514,13 @@
   }
 
   /* ---------- vault crypto ----------
-     AES-256-GCM, key from the password with PBKDF2-HMAC-SHA256 (150k).
-     In the APK the native bridge does it; in a browser WebCrypto does.
-     The password itself is never stored, only an encrypted verifier. */
+     AES-256-GCM, key from the password with PBKDF2-HMAC-SHA256.
+     New boxes use 600k iterations (v2.15); old 150k boxes still open
+     and are re-encrypted at 600k after a successful unlock. In the APK
+     the native bridge does it; in a browser WebCrypto does. The
+     password itself is never stored, only an encrypted verifier. */
   var VERIFIER_TEXT = 'cyberlab-vault-ok';
+  var VAULT_KDF_ITERATIONS = 600000;
   function b64encode(buf) {
     var bytes = new Uint8Array(buf), bin = '';
     bytes.forEach(function (b) { bin += String.fromCharCode(b); });
@@ -491,14 +532,25 @@
     return bytes;
   }
   function bridgeCrypto() {
-    return (window.AndroidBridge && window.AndroidBridge.vaultEncrypt) ? window.AndroidBridge : null;
+    return (window.AndroidBridge &&
+      (window.AndroidBridge.vaultEncryptV2 ||
+       window.AndroidBridge.vaultEncrypt))
+      ? window.AndroidBridge : null;
+  }
+  function vaultIterations(box) {
+    return Math.min(2000000, Math.max(100000,
+      Number(box && box.iterations) || 150000));
   }
   function vaultEncrypt(password, plaintext) {
     var b = bridgeCrypto();
-    if (b) {
+    if (b && b.vaultEncryptV2) {
       try {
-        var out = JSON.parse(b.vaultEncrypt(password, plaintext));
-        if (out && out.data) return Promise.resolve(out);
+        var out = JSON.parse(b.vaultEncryptV2(
+          password, plaintext, VAULT_KDF_ITERATIONS));
+        if (out && out.data) {
+          out.iterations = VAULT_KDF_ITERATIONS;
+          return Promise.resolve(out);
+        }
       } catch (e) { /* fall through to WebCrypto */ }
     }
     if (!window.crypto || !crypto.subtle) {
@@ -509,20 +561,24 @@
     return crypto.subtle.importKey('raw', new TextEncoder().encode(password),
       'PBKDF2', false, ['deriveKey']).then(function (base) {
       return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: salt, iterations: 150000, hash: 'SHA-256' },
+        { name: 'PBKDF2', salt: salt,
+          iterations: VAULT_KDF_ITERATIONS, hash: 'SHA-256' },
         base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
     }).then(function (key) {
       return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key,
         new TextEncoder().encode(plaintext));
     }).then(function (cipher) {
-      return { salt: b64encode(salt), iv: b64encode(iv), data: b64encode(cipher) };
+      return { salt: b64encode(salt), iv: b64encode(iv),
+        data: b64encode(cipher), iterations: VAULT_KDF_ITERATIONS };
     });
   }
   function vaultDecrypt(password, box) {
+    var iterations = vaultIterations(box);
     var b = bridgeCrypto();
-    if (b) {
+    if (b && b.vaultDecryptV2) {
       try {
-        var out = b.vaultDecrypt(password, box.salt, box.iv, box.data);
+        var out = b.vaultDecryptV2(password, box.salt, box.iv, box.data,
+          iterations);
         if (out) return Promise.resolve(out);
         return Promise.reject(new Error('bad-password'));
       } catch (e) { return Promise.reject(new Error('bad-password')); }
@@ -533,10 +589,12 @@
     return crypto.subtle.importKey('raw', new TextEncoder().encode(password),
       'PBKDF2', false, ['deriveKey']).then(function (base) {
       return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: b64decode(box.salt), iterations: 150000, hash: 'SHA-256' },
+        { name: 'PBKDF2', salt: b64decode(box.salt),
+          iterations: iterations, hash: 'SHA-256' },
         base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     }).then(function (key) {
-      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64decode(box.iv) }, key,
+      return crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64decode(box.iv) }, key,
         b64decode(box.data));
     }).then(function (plain) { return new TextDecoder().decode(plain); });
   }
@@ -797,20 +855,62 @@
     'تصدير نسخة تقدم JSON': 'Export progress JSON',
     'استيراد ودمج نسخة تقدم': 'Import and merge progress'
   });
-  /* ---------- accounts + progress sync (v2.14.0) ----------
+  /* ---------- accounts + progress sync (v2.15.0) ----------
      Optional Supabase Auth account. Guests keep everything locally.
      Only learning progress syncs; VaultX, passwords, secrets and the
      laptop-link token never leave the device. */
   function accountConfigured() {
     return /^https:\/\/[^/]+$/.test(SUPABASE_URL) && !!SUPABASE_ANON_KEY;
   }
-  function loadAuthSession() {
+  function secureBridge() {
+    var b = window.AndroidBridge;
+    return (b && b.secureSetSession && b.secureSessionUser &&
+      b.secureRefresh && b.secureClearSession) ? b : null;
+  }
+  function parseStoredSession(raw) {
     try {
-      var raw = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
-      if (raw && raw.accessToken && raw.refreshToken && raw.user &&
-          raw.user.id && raw.user.email) return raw;
+      var data = JSON.parse(raw || 'null');
+      if (data && data.refreshToken && data.user && data.user.id &&
+          data.user.email) {
+        return { accessToken: data.accessToken || '',
+          refreshToken: data.refreshToken,
+          expiresAt: Number(data.expiresAt) || 0,
+          user: { id: String(data.user.id),
+            email: String(data.user.email).slice(0, 254) } };
+      }
     } catch (e) { /* guest */ }
     return null;
+  }
+  function loadAuthSession() {
+    var bridge = secureBridge();
+    var legacy = null;
+    try {
+      legacy = parseStoredSession(localStorage.getItem(AUTH_KEY)) ||
+        parseStoredSession(sessionStorage.getItem(AUTH_KEY));
+    } catch (e) { /* guest */ }
+    if (bridge) {
+      try {
+        var user = JSON.parse(bridge.secureSessionUser() || 'null');
+        if (user && user.id && user.email) {
+          localStorage.removeItem(AUTH_KEY);
+          sessionStorage.removeItem(AUTH_KEY);
+          return { accessToken: '', refreshToken: '', expiresAt: 0,
+            user: { id: String(user.id),
+              email: String(user.email).slice(0, 254) } };
+        }
+        if (legacy) {
+          /* One-time migration: refresh token moves into Android
+             Keystore-backed storage and plaintext copies are deleted. */
+          bridge.secureSetSession(legacy.refreshToken,
+            JSON.stringify(legacy.user));
+          localStorage.removeItem(AUTH_KEY);
+          sessionStorage.removeItem(AUTH_KEY);
+          return { accessToken: legacy.accessToken, refreshToken: '',
+            expiresAt: legacy.expiresAt, user: legacy.user };
+        }
+      } catch (e) { /* fall through to browser storage */ }
+    }
+    return legacy;
   }
   var authSession = loadAuthSession();
   var authMeta = { lastSyncAt: '', pendingSync: false, localUpdatedAt: '' };
@@ -826,8 +926,25 @@
   var syncTimer = null;
   function persistAuth() {
     try {
-      if (authSession) localStorage.setItem(AUTH_KEY, JSON.stringify(authSession));
-      else localStorage.removeItem(AUTH_KEY);
+      var bridge = secureBridge();
+      if (bridge) {
+        localStorage.removeItem(AUTH_KEY);
+        sessionStorage.removeItem(AUTH_KEY);
+        if (!authSession) bridge.secureClearSession();
+        else if (authSession.refreshToken) {
+          bridge.secureSetSession(authSession.refreshToken,
+            JSON.stringify(authSession.user));
+          authSession.refreshToken = '';
+        }
+      } else if (authSession) {
+        /* Browser fallback: tab-session storage only, never persistent
+           localStorage. Access token remains short-lived. */
+        sessionStorage.setItem(AUTH_KEY, JSON.stringify(authSession));
+        localStorage.removeItem(AUTH_KEY);
+      } else {
+        sessionStorage.removeItem(AUTH_KEY);
+        localStorage.removeItem(AUTH_KEY);
+      }
       localStorage.setItem(AUTH_KEY + '.meta', JSON.stringify(authMeta));
     } catch (e) { /* storage full: account still works this session */ }
   }
@@ -984,8 +1101,24 @@
   }
   function ensureFreshSession() {
     if (!authSession) return Promise.reject(new Error('guest'));
-    if (authSession.expiresAt - Date.now() > 60000) {
+    if (authSession.accessToken &&
+        authSession.expiresAt - Date.now() > 60000) {
       return Promise.resolve(authSession);
+    }
+    var bridge = secureBridge();
+    if (bridge) {
+      return new Promise(function (resolve, reject) {
+        window.__clSecureRefresh = function (json) {
+          try {
+            var data = JSON.parse(json || 'null');
+            if (!data || !data.access_token || !setAuthSession(data)) {
+              throw new Error('session');
+            }
+            resolve(authSession);
+          } catch (e) { reject(new Error('session')); }
+        };
+        bridge.secureRefresh();
+      });
     }
     return supabaseRequest('/auth/v1/token?grant_type=refresh_token', {
       method: 'POST', body: { refresh_token: authSession.refreshToken }
@@ -1026,6 +1159,7 @@
         'استنى حوالي دقيقة قبل ما تطلب إيميل تأكيد تاني، وبص في Spam/Junk كمان.');
       refreshAccountUi(); return;
     }
+    if ($('accountPassword')) $('accountPassword').value = '';
     accountBusy = true;
     accountMessage = kind === 'resend'
       ? acct('Sending the confirmation email…', 'بنبعت إيميل التأكيد…')
@@ -1185,7 +1319,7 @@
     if (authMeta.pendingSync) syncNow(true);
   });
 
-  /* ---------- public profile + leaderboard (v2.14.0) ----------
+  /* ---------- public profile + leaderboard (v2.15.0) ----------
      Only public profile fields leave the device: username, display
      name, avatar, bio and learning stats. No email, VaultX, secrets
      or laptop-link token are ever sent to the profiles table. */
@@ -1229,13 +1363,13 @@
   function isProfilesSetupError(err) {
     var text = String((err && (err.message + ' ' + (err.code || '') +
       ' ' + (err.details || ''))) || '');
-    return /PGRST205|42P01|schema cache|relation .* does not exist|could not find the table/i
+    return /PGRST202|PGRST205|42P01|schema cache|relation .* does not exist|could not find the (table|function)|refresh_my_profile_stats/i
       .test(text);
   }
   function profilesSetupText() {
     return acct(
-      'The leaderboard is almost ready: the profiles table still needs to be created once in Supabase. Ask Ibrahim to run the new profiles SQL from supabase/schema.sql, then refresh.',
-      'الليدربورد قرب يجهز: جدول profiles لسه محتاج يتعمل مرة واحدة في Supabase. خلي إبراهيم يشغّل SQL البروفايلات الجديد من supabase/schema.sql وبعدين حدّث.');
+      'The leaderboard is almost ready: the profile security update still needs to be installed once in Supabase. Ask Ibrahim to run the new v2.15 security SQL from supabase/schema.sql, then refresh.',
+      'الليدربورد قرب يجهز: تحديث أمان البروفايل لسه محتاج يتركب مرة واحدة في Supabase. خلي إبراهيم يشغّل SQL الأمان الجديد v2.15 من supabase/schema.sql وبعدين حدّث.');
   }
   function refreshProfileUi() {
     renderNav();
@@ -1249,26 +1383,25 @@
     if (!authSession || !publicProfile || profileSetupNeeded) {
       return Promise.resolve(false);
     }
-    var stats = profileStats();
-    var body = { xp: stats.xp, level: stats.level,
-      progress_percent: stats.progress_percent,
-      ctf_points: stats.ctf_points, badges_count: stats.badges_count,
-      updated_at: new Date().toISOString() };
+    /* Stats are computed server-side from synced progress by a
+       SECURITY DEFINER RPC. The client cannot PATCH xp/level/etc. */
     return ensureFreshSession().then(function (session) {
-      return supabaseRequest('/rest/v1/profiles?user_id=eq.' +
-        encodeURIComponent(session.user.id), {
-          method: 'PATCH', token: session.accessToken,
-          prefer: 'return=representation', body: body
-        });
+      return supabaseRequest('/rest/v1/rpc/refresh_my_profile_stats', {
+        method: 'POST', token: session.accessToken, body: {}
+      });
     }).then(function (rows) {
-      if (rows && rows[0]) {
-        publicProfile = rows[0];
+      var row = Array.isArray(rows) ? rows[0] : rows;
+      if (row && row.user_id) {
+        publicProfile = row;
         persistPublicProfile();
         renderNav();
       }
       return true;
     }).catch(function (err) {
-      if (isProfilesSetupError(err)) profileSetupNeeded = true;
+      if (isProfilesSetupError(err)) {
+        profileSetupNeeded = true;
+        profileMessage = profilesSetupText();
+      }
       return false;
     });
   }
@@ -1330,21 +1463,32 @@
     var displayName = profileDraft.displayName.trim();
     var bio = profileDraft.bio.trim();
     if (!checked.ok) {
-      profileMessage = acct(
-        'Username must be 3–20 characters, start with a letter, and use only English letters, numbers or underscore.',
-        'اسم المستخدم لازم 3–20 حرف، يبدأ بحرف، ويكون حروف إنجليزي وأرقام أو _ بس.');
+      profileMessage = checked.error === 'reserved-username'
+        ? acct('That username is reserved. Try another one.',
+            'اسم المستخدم ده محجوز. جرّب اسم تاني.')
+        : acct(
+          'Username must be 3–20 characters, start with a letter, and use only English letters, numbers or underscore.',
+          'اسم المستخدم لازم 3–20 حرف، يبدأ بحرف، ويكون حروف إنجليزي وأرقام أو _ بس.');
       renderProfile(); translateDom(document.body); return;
     }
-    if (displayName.length > 40 || bio.length > 160) {
+    var checkedText = L.validatePublicProfileText(displayName, bio);
+    if (!checkedText.ok) {
       profileMessage = acct(
-        'Display name must be 40 characters or less and bio 160 or less.',
-        'اسم العرض 40 حرف بالكتير والبايو 160 بالكتير.');
+        'Display name must be 40 characters or less and bio 160 or less, with no links or control characters.',
+        'اسم العرض 40 حرف بالكتير والبايو 160 بالكتير، من غير لينكات أو حروف تحكم.');
       renderProfile(); translateDom(document.body); return;
+    }
+    displayName = checkedText.displayName;
+    bio = checkedText.bio;
+    if (AVATAR_EMOJIS.indexOf(profileDraft.avatarEmoji) === -1) {
+      profileDraft.avatarEmoji = '🥷';
+    }
+    if (AVATAR_COLORS.indexOf(profileDraft.avatarColor) === -1) {
+      profileDraft.avatarColor = '#22c55e';
     }
     profileBusy = true;
     profileMessage = acct('Saving your profile…', 'بنحفظ بروفايلك…');
     renderProfile(); translateDom(document.body);
-    var stats = profileStats();
     ensureFreshSession().then(function (session) {
       return supabaseRequest('/rest/v1/profiles?on_conflict=user_id', {
         method: 'POST', token: session.accessToken,
@@ -1352,13 +1496,11 @@
         body: { user_id: session.user.id, username: checked.username,
           display_name: displayName || checked.username,
           avatar_emoji: profileDraft.avatarEmoji,
-          avatar_color: profileDraft.avatarColor, bio: bio,
-          xp: stats.xp, level: stats.level,
-          progress_percent: stats.progress_percent,
-          ctf_points: stats.ctf_points,
-          badges_count: stats.badges_count,
-          updated_at: new Date().toISOString() }
+          avatar_color: profileDraft.avatarColor, bio: bio }
       });
+    }).then(function (rows) {
+      publicProfile = (rows && rows[0]) || publicProfile;
+      return updateProfileStats().then(function () { return rows; });
     }).then(function (rows) {
       profileBusy = false;
       profileSetupNeeded = false;
@@ -1417,9 +1559,11 @@
   function avatarHtml(profile, sizeClass) {
     var color = /^#[0-9a-fA-F]{6}$/.test(profile.avatar_color || '')
       ? profile.avatar_color : '#22c55e';
+    var emoji = AVATAR_EMOJIS.indexOf(profile.avatar_emoji) !== -1
+      ? profile.avatar_emoji : '🥷';
     return '<span class="profile-avatar ' + (sizeClass || '') +
       '" style="background:' + color + '" aria-hidden="true">' +
-      esc(profile.avatar_emoji || '🥷') + '</span>';
+      esc(emoji) + '</span>';
   }
   function profileStatsHtml(stats) {
     var nextText = stats.level >= 50
@@ -1767,7 +1911,9 @@
       '<div class="progress"><div style="width:' + Math.max(0, Math.min(100, percent)) + '%"></div></div></div>';
   }
   function riskBadge(level) {
-    return '<span class="badge risk risk-' + level + '">' + level + '</span>';
+    var safe = ['critical', 'high', 'medium', 'low', 'info']
+      .indexOf(level) !== -1 ? level : 'info';
+    return '<span class="badge risk risk-' + safe + '">' + safe + '</span>';
   }
   function cmdHtml(cmd, ip) {
     var filled = L.fillIp(cmd, ip);
@@ -1839,9 +1985,9 @@
   function machineCard(m) {
     var p = L.machineProgress(m);
     var score = L.riskScore(m.services);
-    return '<article class="task" data-machine-card="' + m.id + '"><div class="task-main">' +
+    return '<article class="task" data-machine-card="' + esc(m.id) + '"><div class="task-main">' +
       '<div class="task-title-row"><button type="button" class="drag-handle" ' +
-      'data-drag-machine="' + m.id + '" aria-label="اسحب لترتيب الماشين">⠿</button>' +
+      'data-drag-machine="' + esc(m.id) + '" aria-label="اسحب لترتيب الماشين">⠿</button>' +
       '<div class="task-title">' + esc(m.name) + '</div></div>' +
       '<div class="task-meta">' +
         '<span class="badge mono" dir="ltr">' + esc(m.ip || 'من غير IP') + '</span>' +
@@ -1854,12 +2000,12 @@
       '</div>' +
       '<div class="progress"><div style="width:' + p.percent + '%"></div></div>' +
       '<div class="task-actions">' +
-        '<button type="button" class="icon-btn" data-action="move-machine" data-machine="' + m.id + '" data-dir="-1" aria-label="حرّك الماشين لفوق">⬆ فوق</button>' +
-        '<button type="button" class="icon-btn" data-action="move-machine" data-machine="' + m.id + '" data-dir="1" aria-label="حرّك الماشين لتحت">⬇ تحت</button>' +
-        '<button type="button" class="icon-btn" data-action="open-machine" data-machine="' + m.id + '">افتح الماشين</button>' +
-        '<button type="button" class="icon-btn" data-action="report" data-machine="' + m.id + '">التقرير</button>' +
-        '<button type="button" class="icon-btn" data-action="edit-machine" data-machine="' + m.id + '">تعديل</button>' +
-        '<button type="button" class="icon-btn" data-action="delete-machine" data-machine="' + m.id + '">حذف</button>' +
+        '<button type="button" class="icon-btn" data-action="move-machine" data-machine="' + esc(m.id) + '" data-dir="-1" aria-label="حرّك الماشين لفوق">⬆ فوق</button>' +
+        '<button type="button" class="icon-btn" data-action="move-machine" data-machine="' + esc(m.id) + '" data-dir="1" aria-label="حرّك الماشين لتحت">⬇ تحت</button>' +
+        '<button type="button" class="icon-btn" data-action="open-machine" data-machine="' + esc(m.id) + '">افتح الماشين</button>' +
+        '<button type="button" class="icon-btn" data-action="report" data-machine="' + esc(m.id) + '">التقرير</button>' +
+        '<button type="button" class="icon-btn" data-action="edit-machine" data-machine="' + esc(m.id) + '">تعديل</button>' +
+        '<button type="button" class="icon-btn" data-action="delete-machine" data-machine="' + esc(m.id) + '">حذف</button>' +
       '</div></div></article>';
   }
   function renderMachines() {
@@ -1981,15 +2127,15 @@
       if (!stepQuery && ui.collapsedSections[st.playbook]) return head;
       return head + '<div class="step' + (st.done ? ' done' : '') + '">' +
         '<button type="button" class="task-check' + (st.done ? ' checked' : '') +
-        '" data-action="toggle-step" data-step="' + st.id + '" aria-label="إكمال خطوة">' +
+        '" data-action="toggle-step" data-step="' + esc(st.id) + '" aria-label="إكمال خطوة">' +
         (st.done ? '✓' : '') + '</button>' +
         '<div class="step-main"><div class="step-title">' + esc(st.title) + '</div>' +
         (st.cmd ? cmdHtml(st.cmd, m.ip) : '') +
         (st.expect ? '<div class="step-expect">النتيجة المتوقعة: ' + esc(st.expect) + '</div>' : '') +
         (st.note ? '<div class="step-expect">ملاحظتي: ' + esc(st.note) + '</div>' : '') +
         '<div class="task-actions">' +
-          '<button type="button" class="icon-btn" data-action="step-note" data-step="' + st.id + '">ملاحظة</button>' +
-          '<button type="button" class="icon-btn" data-action="delete-step" data-step="' + st.id + '">حذف الخطوة</button>' +
+          '<button type="button" class="icon-btn" data-action="step-note" data-step="' + esc(st.id) + '">ملاحظة</button>' +
+          '<button type="button" class="icon-btn" data-action="delete-step" data-step="' + esc(st.id) + '">حذف الخطوة</button>' +
         '</div></div></div>';
     }).join('');
 
@@ -2007,9 +2153,9 @@
       '<div class="progress"><div style="width:' + p.percent + '%"></div></div>' +
       '<p class="muted">خلصت ' + p.done + ' من ' + p.total + ' خطوة (' + p.percent + '%)</p>' +
       '<div class="task-actions">' +
-        '<button type="button" class="btn btn-primary btn-sm" data-action="report" data-machine="' + m.id + '">طلّع التقرير</button>' +
-        '<button type="button" class="btn btn-sm" data-action="regen-steps" data-machine="' + m.id + '">ولّد خطوات من الخدمات</button>' +
-        '<button type="button" class="btn btn-sm" data-action="edit-machine" data-machine="' + m.id + '">تعديل</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="report" data-machine="' + esc(m.id) + '">طلّع التقرير</button>' +
+        '<button type="button" class="btn btn-sm" data-action="regen-steps" data-machine="' + esc(m.id) + '">ولّد خطوات من الخدمات</button>' +
+        '<button type="button" class="btn btn-sm" data-action="edit-machine" data-machine="' + esc(m.id) + '">تعديل</button>' +
       '</div></div>' +
       (m.services.length
         ? '<div class="card glass"><h3>الخدمات والمخاطر</h3>' + servicesHtml + '</div>' : '') +
@@ -2324,34 +2470,54 @@
   /* ---------- laptop link (CyberLab Link on the same Wi-Fi) ---------- */
   var linkPending = {};
   var linkSeq = 0;
+  var linkTokenMemory = '';
   window.__clHttp = function (id, status, body) {
     var cb = linkPending[id];
     if (cb) { delete linkPending[id]; cb(status, body); }
   };
+  function validLinkHost(host) {
+    var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/
+      .exec(host || '');
+    if (m) {
+      var o = m.slice(1, 5).map(Number);
+      if (o.some(function (x) { return x > 255; })) return false;
+      if (m[5] && (Number(m[5]) < 1 || Number(m[5]) > 65535)) return false;
+      return o[0] === 10 || o[0] === 127 ||
+        (o[0] === 172 && o[1] >= 16 && o[1] <= 31) ||
+        (o[0] === 192 && o[1] === 168) ||
+        (o[0] === 169 && o[1] === 254) ||
+        (o[0] === 100 && o[1] >= 64 && o[1] <= 127);
+    }
+    return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.local(?::\d{1,5})?$/
+      .test(host || '');
+  }
   function linkBase() {
     var host = (state.settings.link.host || '').trim()
-      .replace(/^https?:\/\//i, '').replace(/\/$/, '');
-    if (!host) return '';
+      .replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!host || !validLinkHost(host)) return '';
     if (!/:\d+$/.test(host)) host += ':8765';
     return 'http://' + host;
   }
   function linkRequest(path, method, payload, cb) {
     var base = linkBase();
-    if (!base) { cb(0, 'no-host'); return; }
+    if (!base) { cb(0, 'bad-host'); return; }
+    if (['/ping', '/scan', '/last'].indexOf(path) === -1) {
+      cb(0, 'bad-path'); return;
+    }
     var url = base + path;
     var body = payload ? JSON.stringify(payload) : '';
     var b = window.AndroidBridge || null;
     if (b && b.httpRequest) {
       var id = 'l' + (++linkSeq);
       linkPending[id] = cb;
-      b.httpRequest(id, url, method, state.settings.link.token || '', body);
+      b.httpRequest(id, url, method, linkTokenMemory, body);
       return;
     }
     if (window.fetch) {  // browser fallback
       fetch(url, {
         method: method,
         headers: { 'Content-Type': 'application/json',
-                   'X-CyberLab-Token': state.settings.link.token || '' },
+                   'X-CyberLab-Token': linkTokenMemory },
         body: body || undefined
       }).then(function (r) {
         return r.text().then(function (t) { cb(r.status, t); });
@@ -2361,6 +2527,10 @@
     cb(0, 'unreachable');
   }
   function linkError(status, body) {
+    if (body === 'bad-host') {
+      return 'عنوان اللاب لازم يكون IP خاص على شبكتك المحلية زي 192.168.1.20:8765.';
+    }
+    if (status === 429) return 'محاولات كتير غلط، استنى شوية وجرّب تاني.';
     if (status === 0) {
       return 'مش قادر أوصل للاب. اتأكد إن الفون واللاب على نفس الواي فاي، ' +
         'وإن أداة CyberLab Link شغالة على اللاب، والعنوان صح.';
@@ -2376,7 +2546,8 @@
   }
   function readLinkInputs() {
     if ($('linkHost')) state.settings.link.host = $('linkHost').value.trim();
-    if ($('linkToken')) state.settings.link.token = $('linkToken').value.trim();
+    if ($('linkToken')) linkTokenMemory = $('linkToken').value.trim();
+    state.settings.link.token = '';
     if ($('linkTarget')) state.settings.link.target = $('linkTarget').value.trim();
     if ($('linkProfile')) state.settings.link.profile = $('linkProfile').value;
     save();
@@ -2392,8 +2563,8 @@
       '<input id="linkHost" dir="ltr" style="text-align:left" placeholder="192.168.1.20:8765" value="' +
         esc(link.host) + '"></div>' +
       '<div class="field"><label for="linkToken">كود الربط</label>' +
-      '<input id="linkToken" dir="ltr" style="text-align:left" placeholder="a1b2c3d4" value="' +
-        esc(link.token) + '"></div>' +
+      '<input id="linkToken" type="password" autocomplete="off" dir="ltr" style="text-align:left" placeholder="32-character code" value="' +
+        esc(linkTokenMemory) + '"></div>' +
       '<div class="field"><label for="linkTarget">الهدف (IP أو شبكة اللاب بتاعتك)</label>' +
       '<input id="linkTarget" dir="ltr" style="text-align:left" placeholder="192.168.56.101" value="' +
         esc(link.target) + '"></div>' +
@@ -2412,7 +2583,7 @@
         '<button type="button" class="btn btn-block" data-action="link-last"' +
           (busy ? ' disabled' : '') + '>هات آخر فحص من اللاب</button>' +
       '</div>' +
-      '<p class="muted" style="margin-top:12px">الربط على الشبكة المحلية بس وبكود، ' +
+      '<p class="muted" style="margin-top:12px">الربط على الشبكة المحلية الخاصة بس، والكود بيقعد في الذاكرة ومش بيتحفظ، ' +
       'وافحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.</p></div>';
   }
 
@@ -2480,7 +2651,7 @@
     var list = L.searchCommands(ui.cmdSearch);
     var machineOptions = '<option value="">من غير ماشين (TARGET_IP)</option>' +
       state.machines.map(function (m) {
-        return '<option value="' + m.id + '"' + (ui.cmdMachine === m.id ? ' selected' : '') + '>' +
+        return '<option value="' + esc(m.id) + '"' + (ui.cmdMachine === m.id ? ' selected' : '') + '>' +
           esc(m.name) + ' · ' + esc(m.ip) + '</option>';
       }).join('');
     var selected = machineById(ui.cmdMachine);
@@ -2572,8 +2743,8 @@
           '<div class="task-notes">' + esc(n.body) + '</div>' +
           '<div class="task-meta"><span class="badge">' + esc(n.date || '') + '</span></div>' +
           '<div class="task-actions">' +
-            '<button type="button" class="icon-btn" data-action="vault-copy-note" data-note="' + n.id + '">نسخ</button>' +
-            '<button type="button" class="icon-btn" data-action="vault-delete-note" data-note="' + n.id + '">حذف</button>' +
+            '<button type="button" class="icon-btn" data-action="vault-copy-note" data-note="' + esc(n.id) + '">نسخ</button>' +
+            '<button type="button" class="icon-btn" data-action="vault-delete-note" data-note="' + esc(n.id) + '">حذف</button>' +
           '</div></div></article>';
       }).join('') : '<div class="card glass empty">الخزنة فاضية. ضيف أول ملاحظة سرية، أو احفظ تقرير ماشين جواها.</div>');
   }
@@ -2601,6 +2772,20 @@
       armVaultTimer();
       renderVault();
       toast('الخزنة اتفتحت');
+      /* Re-encrypt verifier + notes at the stronger KDF once. */
+      var stored = state.vault.notes.find(function (n) {
+        return n.id === 'vault-data';
+      });
+      if (vaultIterations(state.vault.verifier) < VAULT_KDF_ITERATIONS ||
+          (stored && vaultIterations(stored.data) <
+            VAULT_KDF_ITERATIONS)) {
+        vaultEncrypt(password, VERIFIER_TEXT).then(function (verifier) {
+          state.vault.verifier = verifier;
+          return persistVaultNotes();
+        }).then(function () { save(); }).catch(function () {
+          /* Old box still works; migration retries next unlock. */
+        });
+      }
     });
   }
 
@@ -2786,9 +2971,9 @@
       '<h2>' + esc(trText('تقرير: ' + machine.name)) + '</h2>' +
       '<div class="report-box" id="reportBox">' + esc(report) + '</div>' +
       '<div class="stack" style="margin-top:14px">' +
-        '<button type="button" class="btn btn-primary btn-block" data-action="report-download" data-machine="' + machine.id + '">نزّل التقرير Markdown</button>' +
-        '<button type="button" class="btn btn-block" data-action="report-copy" data-machine="' + machine.id + '">انسخ التقرير</button>' +
-        '<button type="button" class="btn btn-block" data-action="report-to-vault" data-machine="' + machine.id + '">احفظه في الخزنة المشفرة</button>' +
+        '<button type="button" class="btn btn-primary btn-block" data-action="report-download" data-machine="' + esc(machine.id) + '">نزّل التقرير Markdown</button>' +
+        '<button type="button" class="btn btn-block" data-action="report-copy" data-machine="' + esc(machine.id) + '">انسخ التقرير</button>' +
+        '<button type="button" class="btn btn-block" data-action="report-to-vault" data-machine="' + esc(machine.id) + '">احفظه في الخزنة المشفرة</button>' +
         '<button type="button" class="btn btn-block" data-action="close-modal">إغلاق</button>' +
       '</div>');
   }
@@ -2805,6 +2990,11 @@
     var file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > (importMode === 'scan' ? 10000000 : 5000000)) {
+      toast(acct('This file is too large to import safely.',
+        'الملف ده كبير قوي على الاستيراد الآمن.'));
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function () {
       var text = String(reader.result || '');
@@ -2975,7 +3165,7 @@
           '<div class="field"><label for="stepNote">ملاحظتك</label>' +
           '<textarea id="stepNote" placeholder="إيه اللي حصل؟ لقيت إيه؟">' + esc(st.note) + '</textarea></div>' +
           '<div class="modal-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="save-step-note" data-step="' + st.id + '">احفظ</button>' +
+          '<button type="button" class="btn btn-primary" data-action="save-step-note" data-step="' + esc(st.id) + '">احفظ</button>' +
           '<button type="button" class="btn" data-action="close-modal">إلغاء</button></div>');
         break;
       }
