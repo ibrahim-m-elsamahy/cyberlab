@@ -10,6 +10,8 @@ create table if not exists public.user_progress (
 
 alter table public.user_progress enable row level security;
 
+grant select, insert, update on public.user_progress to authenticated;
+
 drop policy if exists "user_progress_select_own" on public.user_progress;
 drop policy if exists "user_progress_insert_own" on public.user_progress;
 drop policy if exists "user_progress_update_own" on public.user_progress;

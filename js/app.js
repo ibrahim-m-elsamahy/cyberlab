@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.12.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.13.0 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -10,8 +10,8 @@
   var AUTH_KEY = 'cyberLabAuth.v1';
   /* Supabase project settings (public client values only). Fill these two
      after creating the project; never put a service_role key here. */
-  var SUPABASE_URL = '';
-  var SUPABASE_ANON_KEY = '';
+  var SUPABASE_URL = 'https://ielgxaigvvcvnefszllo.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_MOwSWw5ovTqybEUHVtVXRQ_ld1GsMKG';
   var VIEWS = [
     { id: 'dashboard', label: 'الرئيسية', icon: '⌂', sub: 'اللاب والفحص والخزنة في نظرة واحدة' },
     { id: 'machines', label: 'اللاب', icon: '▦', sub: 'الماشينز وخطوات الهجوم والتقارير' },
@@ -784,7 +784,7 @@
     'تصدير نسخة تقدم JSON': 'Export progress JSON',
     'استيراد ودمج نسخة تقدم': 'Import and merge progress'
   });
-  /* ---------- accounts + progress sync (v2.12.0) ----------
+  /* ---------- accounts + progress sync (v2.13.0) ----------
      Optional Supabase Auth account. Guests keep everything locally.
      Only learning progress syncs; VaultX, passwords, secrets and the
      laptop-link token never leave the device. */
@@ -916,8 +916,11 @@
     options = options || {};
     var headers = { apikey: SUPABASE_ANON_KEY,
       'Content-Type': 'application/json' };
-    headers.Authorization = 'Bearer ' +
-      (options.token || SUPABASE_ANON_KEY);
+    /* Publishable keys go in apikey only; Bearer is reserved for the
+       signed-in user's session token. */
+    if (options.token) {
+      headers.Authorization = 'Bearer ' + options.token;
+    }
     if (options.prefer) headers.Prefer = options.prefer;
     return fetch(SUPABASE_URL + path, {
       method: options.method || 'GET', headers: headers,
