@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.4 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.5 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -37,6 +37,23 @@
     return steps;
   }
 
+  function linuxMachine() {
+    var steps = [];
+    L.LINUX_PLAYBOOKS.forEach(function (sec) {
+      sec.steps.forEach(function (st) {
+        steps.push({ id: uid(), playbook: sec.title, title: st.title,
+          cmd: st.cmd, expect: st.expect || '', done: false, note: '' });
+      });
+    });
+    return {
+      id: 'linux', name: '🐧 Linux', ip: '', os: 'Linux',
+      difficulty: 'مرجع شامل', status: 'todo',
+      notes: 'كل أوامر Linux اللي ممكن تحتاجها، متقسمة أقسام. ' +
+        'لو أول مرة، ابدأ بدليل المبتدئين فوق وجرّب كل أمر بإيدك.',
+      services: [], steps: steps, createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -52,12 +69,13 @@
       version: 1,
       profile: { name: 'إبراهيم', title: 'Cybersecurity Track', bio: '' },
       settings: { theme: 'emerald', graphics: 'balanced',
-        link: { host: '', token: '', target: '192.168.56.101', profile: 'full' } },
+        link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
+        linuxMachineV1: true },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }],
+      }, linuxMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -127,7 +145,7 @@
 
   var state = loadState();
   var ui = { view: 'dashboard', machineId: null, search: '', cmdSearch: '', cmdMachine: '',
-    scanHosts: null };
+    scanHosts: null, stepSearch: '', collapsedSections: {}, guideOpen: false };
   var vaultSession = { password: null, notes: null, timer: null };
 
   function save() {
@@ -448,13 +466,31 @@
         '<div class="muted">' + esc(s.why) + '</div></div></div>';
     }).join('') : '<div class="empty">لسه مفيش خدمات. استورد نتيجة فحص من قسم الفحص أو عدّل الماشين وضيفها يدويًا.</div>';
 
+    var stepQuery = (ui.stepSearch || '').trim().toLowerCase();
+    var visibleSteps = stepQuery ? m.steps.filter(function (st) {
+      return (st.title + ' ' + st.cmd + ' ' + st.playbook)
+        .toLowerCase().indexOf(stepQuery) !== -1;
+    }) : m.steps;
+    var sectionCounts = {};
+    m.steps.forEach(function (st) {
+      sectionCounts[st.playbook] = sectionCounts[st.playbook] || { total: 0, done: 0 };
+      sectionCounts[st.playbook].total++;
+      if (st.done) sectionCounts[st.playbook].done++;
+    });
     var lastPlaybook = null;
-    var stepsHtml = m.steps.map(function (st) {
+    var stepsHtml = visibleSteps.map(function (st) {
       var head = '';
       if (st.playbook !== lastPlaybook) {
-        head = '<h3 style="margin:18px 0 10px">' + esc(st.playbook) + '</h3>';
+        var counts = sectionCounts[st.playbook] || { total: 0, done: 0 };
+        var collapsed = !stepQuery && ui.collapsedSections[st.playbook];
+        head = '<button type="button" class="section-head" data-action="toggle-section" ' +
+          'data-section="' + esc(st.playbook) + '">' +
+          '<span>' + esc(st.playbook) + '</span>' +
+          '<span class="badge">' + counts.done + '/' + counts.total + '</span>' +
+          '<span class="section-arrow">' + (collapsed ? '▸' : '▾') + '</span></button>';
         lastPlaybook = st.playbook;
       }
+      if (!stepQuery && ui.collapsedSections[st.playbook]) return head;
       return head + '<div class="step' + (st.done ? ' done' : '') + '">' +
         '<button type="button" class="task-check' + (st.done ? ' checked' : '') +
         '" data-action="toggle-step" data-step="' + st.id + '" aria-label="إكمال خطوة">' +
@@ -487,11 +523,45 @@
         '<button type="button" class="btn btn-sm" data-action="regen-steps" data-machine="' + m.id + '">ولّد خطوات من الخدمات</button>' +
         '<button type="button" class="btn btn-sm" data-action="edit-machine" data-machine="' + m.id + '">تعديل</button>' +
       '</div></div>' +
-      '<div class="card glass"><h3>الخدمات والمخاطر</h3>' + servicesHtml + '</div>' +
-      '<div class="card glass"><h3>خطوات الهجوم</h3>' +
+      (m.services.length
+        ? '<div class="card glass"><h3>الخدمات والمخاطر</h3>' + servicesHtml + '</div>' : '') +
+      (m.id === 'linux' ? linuxGuideHtml() : '') +
+      '<div class="card glass"><h3>' +
+        (m.id === 'linux' ? 'أقسام الأوامر' : 'خطوات الهجوم') + '</h3>' +
+      '<label class="search-box" style="margin-bottom:6px"><span aria-hidden="true">⌕</span>' +
+      '<input id="stepSearch" type="search" placeholder="ابحث في الأوامر والخطوات…" value="' +
+      esc(ui.stepSearch || '') + '" aria-label="بحث في الخطوات"></label>' +
       (stepsHtml || '<div class="empty">لسه مفيش خطوات.</div>') +
       '<button type="button" class="btn btn-block" data-action="add-step" style="margin-top:12px">+ خطوة من عندي</button>' +
       '</div>';
+    var stepSearch = $('stepSearch');
+    if (stepSearch) {
+      stepSearch.addEventListener('input', function () {
+        ui.stepSearch = stepSearch.value;
+        var pos = stepSearch.selectionStart;
+        renderMachine();
+        var again = $('stepSearch');
+        if (again) {
+          again.focus();
+          try { again.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+        }
+      });
+    }
+  }
+
+  function linuxGuideHtml() {
+    var open = ui.guideOpen;
+    var lessons = open ? L.LINUX_GUIDE.map(function (g, i) {
+      return '<div class="guide-lesson"><h4>' + (i + 1) + '. ' + esc(g.title) +
+        '</h4><p class="muted">' + esc(g.body) + '</p></div>';
+    }).join('') : '';
+    return '<div class="card glass hero"><div class="hero-text">' +
+      '<h3>📘 دليل المبتدئين</h3>' +
+      '<p class="muted">أول مرة تستخدم Linux؟ الدليل ده بيعرّفك على ' +
+      'التيرمينال والأوامر من الصفر قبل ما تبدأ الأقسام.</p>' +
+      '<button type="button" class="btn btn-primary" data-action="toggle-guide" ' +
+      'style="margin-top:10px">' + (open ? 'اقفل الدليل' : 'افتح الدليل وابدأ') +
+      '</button>' + lessons + '</div></div>';
   }
 
   /* ---------- scan import (NetScope) ---------- */
@@ -783,7 +853,7 @@
     var p = state.profile;
     var initial = (p.name || '؟').trim().charAt(0) || '؟';
     var webVersion = (window.AndroidBridge && window.AndroidBridge.getWebVersion)
-      ? window.AndroidBridge.getWebVersion() : '1.4.0';
+      ? window.AndroidBridge.getWebVersion() : '1.5.0';
     $('view-settings').innerHTML =
       '<div class="card glass hero"><div class="hero-text">' +
         '<h3>🧑‍💻 رفاعي</h3>' +
@@ -993,7 +1063,7 @@
       case 'close-modal': closeModal(); break;
       case 'add-svc-row': $('svcRows').insertAdjacentHTML('beforeend', serviceRowHtml()); break;
       case 'remove-row': btn.closest('.editor-row').remove(); break;
-      case 'open-machine': ui.machineId = btn.dataset.machine; go('machine'); break;
+      case 'open-machine': ui.machineId = btn.dataset.machine; ui.stepSearch = ''; go('machine'); break;
       case 'delete-machine': {
         if (!machine) break;
         var idx = state.machines.indexOf(machine);
@@ -1006,6 +1076,16 @@
         });
         break;
       }
+      case 'toggle-section': {
+        var sec = btn.dataset.section;
+        ui.collapsedSections[sec] = !ui.collapsedSections[sec];
+        renderMachine();
+        break;
+      }
+      case 'toggle-guide':
+        ui.guideOpen = !ui.guideOpen;
+        renderMachine();
+        break;
       case 'toggle-step': {
         if (!current) break;
         var step = current.steps.find(function (s) { return s.id === btn.dataset.step; });

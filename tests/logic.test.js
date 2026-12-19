@@ -90,6 +90,10 @@ test('report contains services, steps with filled IP, defense section', () => {
 
 test('command search covers tools and text', () => {
   assert.ok(L.searchCommands('hydra').length >= 3);
-  assert.ok(L.searchCommands('nmap').every(c => c.cat === 'Nmap'));
+  assert.ok(L.searchCommands('nmap').some(c => c.cat === 'Nmap'));
+  assert.ok(L.LINUX_PLAYBOOKS.length >= 12);
+  assert.ok(L.LINUX_PLAYBOOKS.reduce((a, s) => a + s.steps.length, 0) >= 150);
+  assert.ok(L.LINUX_GUIDE.length >= 5);
+  assert.ok(L.searchCommands('chmod').some(c => c.cat === 'Linux'));
   assert.equal(L.searchCommands('').length, L.COMMANDS.length);
 });

@@ -337,6 +337,244 @@
     return lines.join('\n');
   }
 
+  /* ---------- Linux machine: every command you might need ----------
+     Sections of commands with Arabic explanations. Used as a ready
+     machine in the lab and merged into the commands library. */
+  var LINUX_SECTIONS = [
+    { title: '🧭 التنقل والملفات', steps: [
+      ['أنا فين دلوقت', 'pwd', 'المسار الكامل للمجلد الحالي'],
+      ['عرض ملفات المجلد', 'ls -la', 'كل الملفات بما فيها المخفية، بالتفاصيل'],
+      ['عرض مرتب بالأحدث', 'ls -lt', 'الأحدث فوق'],
+      ['عرض بأحجام مقروءة', 'ls -lh', 'KB وMB بدل البايت'],
+      ['دخول مجلد', 'cd /path/to/folder', 'غيّر المسار حسب مكانك'],
+      ['رجوع خطوة لورا', 'cd ..', 'المجلد اللي فوق'],
+      ['الرجوع للبيت', 'cd ~', 'مجلد المستخدم بتاعك'],
+      ['الرجوع للمكان اللي فات', 'cd -', 'آخر مجلد كنت فيه'],
+      ['إنشاء مجلد', 'mkdir folder', ''],
+      ['إنشاء مجلدات متداخلة', 'mkdir -p a/b/c', 'بيعمل كل المستويات مرة واحدة'],
+      ['إنشاء ملف فاضي', 'touch file.txt', 'أو تحديث وقت تعديله لو موجود'],
+      ['نسخ ملف', 'cp file.txt copy.txt', ''],
+      ['نسخ مجلد كامل', 'cp -r folder folder2', '-r يعني بكل اللي جواه'],
+      ['نقل أو إعادة تسمية', 'mv old.txt new.txt', 'نفس الأمر للنقل والتسمية'],
+      ['حذف ملف', 'rm file.txt', 'مفيش سلة مهملات، خلي بالك'],
+      ['حذف مجلد بكل اللي فيه', 'rm -rf folder', 'خطير: بيمسح من غير ما يسأل'],
+      ['شجرة المجلدات', 'tree -L 2', 'عرض مرئي لمستويين'],
+      ['نوع الملف الحقيقي', 'file file.txt', 'بيقولك نوعه من محتواه مش اسمه'],
+      ['حجم مجلد', 'du -sh folder', 'الحجم الكلي بشكل مقروء'],
+      ['لينك رمزي', 'ln -s /path/target linkname', 'اختصار لملف أو مجلد']
+    ]},
+    { title: '📄 عرض وتحرير النصوص', steps: [
+      ['عرض ملف كامل', 'cat file.txt', 'للملفات الصغيرة'],
+      ['عرض بأرقام أسطر', 'cat -n file.txt', ''],
+      ['تصفح ملف طويل', 'less file.txt', 'q للخروج، / للبحث جواه'],
+      ['أول 20 سطر', 'head -n 20 file.txt', ''],
+      ['آخر 20 سطر', 'tail -n 20 file.txt', ''],
+      ['متابعة ملف لايف', 'tail -f /var/log/syslog', 'مفيد مع اللوجز، Ctrl+C للوقف'],
+      ['تحرير بـnano', 'nano file.txt', 'Ctrl+O حفظ، Ctrl+X خروج'],
+      ['تحرير بـvim', 'vim file.txt', 'i للكتابة، Esc وبعدين :wq حفظ وخروج'],
+      ['عدد الأسطر والكلمات', 'wc -l file.txt', '-l أسطر، -w كلمات، -c حروف'],
+      ['كتابة نص في ملف', 'echo "hello" > file.txt', '> بيكتب من الأول ويمسح القديم'],
+      ['إضافة سطر لملف', 'echo "more" >> file.txt', '>> بيضيف في الآخر'],
+      ['مقارنة ملفين', 'diff file1.txt file2.txt', 'بيوريك الفروق سطر بسطر']
+    ]},
+    { title: '🔍 البحث', steps: [
+      ['البحث عن ملف بالاسم', 'find /home -name "*.txt"', 'ابحث في /home عن ملفات txt'],
+      ['ملفات اتعدلت النهاردة', 'find . -mtime -1', 'آخر 24 ساعة'],
+      ['ملفات كبيرة', 'find / -size +100M 2>/dev/null', 'أكبر من 100 ميجا'],
+      ['بحث جوه الملفات', 'grep -r "password" .', 'كل الملفات اللي فيها الكلمة'],
+      ['بحث من غير حساسية حروف', 'grep -ri "error" /var/log', ''],
+      ['بحث برقم السطر', 'grep -n "root" /etc/passwd', ''],
+      ['مكان برنامج', 'which nmap', 'المسار الكامل للأمر'],
+      ['أماكن ملفات برنامج', 'whereis python3', ''],
+      ['بحث سريع في قاعدة البيانات', 'locate file.txt', 'أسرع من find بس محتاج updatedb'],
+      ['تحديث قاعدة locate', 'sudo updatedb', '']
+    ]},
+    { title: '🔐 الصلاحيات والملكية', steps: [
+      ['عرض الصلاحيات', 'ls -l file.txt', 'r قراءة، w كتابة، x تنفيذ'],
+      ['إعطاء صلاحية تنفيذ', 'chmod +x script.sh', 'عشان تشغّل سكربت'],
+      ['صلاحيات بالأرقام', 'chmod 755 file', '7=كل حاجة، 5=قراءة وتنفيذ، 4=قراءة بس'],
+      ['صلاحيات خاصة بالمالك بس', 'chmod 600 file', 'للملفات الحساسة زي مفاتيح SSH'],
+      ['تغيير المالك', 'sudo chown user:group file', ''],
+      ['تغيير مالك مجلد كامل', 'sudo chown -R user folder', ''],
+      ['تشغيل كـroot', 'sudo command', 'صلاحيات المدير لأمر واحد'],
+      ['دخول كـroot', 'sudo -i', 'جلسة كاملة كمدير، خلي بالك'],
+      ['أنا أقدر أعمل إيه بـsudo', 'sudo -l', 'الأوامر المسموحة ليك'],
+      ['ملفات بصلاحية SUID', 'find / -perm -4000 2>/dev/null', 'مهم في فحص الأمان ورفع الصلاحيات']
+    ]},
+    { title: '👥 المستخدمين والمجموعات', steps: [
+      ['أنا مين', 'whoami', ''],
+      ['تفاصيل المستخدم', 'id', 'الـUID والمجموعات'],
+      ['مين داخل دلوقت', 'who', 'الجلسات الحالية'],
+      ['آخر دخولات', 'last', 'تاريخ تسجيل الدخول'],
+      ['كل المستخدمين', 'cat /etc/passwd', 'حسابات النظام'],
+      ['المجموعات', 'cat /etc/group', ''],
+      ['إضافة مستخدم', 'sudo adduser newuser', 'بيعمل مجلد بيت وكلمة مرور'],
+      ['حذف مستخدم', 'sudo deluser newuser', ''],
+      ['تغيير كلمة مرور', 'passwd', 'كلمتك انت، أو sudo passwd user لغيرك'],
+      ['إضافة مستخدم لمجموعة', 'sudo usermod -aG sudo user', 'مثال: مجموعة sudo'],
+      ['مجموعات مستخدم', 'groups user', '']
+    ]},
+    { title: '⚙️ العمليات والخدمات', steps: [
+      ['كل العمليات', 'ps aux', 'كل اللي شغال على الجهاز'],
+      ['عملياتي أنا', 'ps -u $USER', ''],
+      ['مراقبة لايف', 'top', 'q للخروج'],
+      ['مراقبة أجمل', 'htop', 'لو متثبت'],
+      ['قتل عملية برقمها', 'kill PID', 'غيّر PID برقم العملية'],
+      ['قتل بالقوة', 'kill -9 PID', 'آخر حل'],
+      ['قتل بالاسم', 'pkill firefox', ''],
+      ['تشغيل في الخلفية', 'command &', 'ويرجعلك التيرمينال'],
+      ['مهام الخلفية', 'jobs', ''],
+      ['رجوع مهمة للمقدمة', 'fg', ''],
+      ['حالة خدمة', 'systemctl status ssh', 'غيّر اسم الخدمة'],
+      ['تشغيل خدمة', 'sudo systemctl start ssh', ''],
+      ['إيقاف خدمة', 'sudo systemctl stop ssh', ''],
+      ['إعادة تشغيل خدمة', 'sudo systemctl restart ssh', ''],
+      ['تشغيل تلقائي مع الإقلاع', 'sudo systemctl enable ssh', ''],
+      ['لوجز خدمة', 'journalctl -u ssh -f', 'متابعة لايف']
+    ]},
+    { title: '🌐 الشبكة', steps: [
+      ['عنوان IP بتاعي', 'ip a', 'كل كروت الشبكة وعناوينها'],
+      ['IP بشكل مختصر', 'hostname -I', ''],
+      ['جدول التوجيه', 'ip route', 'البوابة الافتراضية'],
+      ['بينج جهاز', 'ping -c 4 8.8.8.8', 'النت واصل؟'],
+      ['بينج اسم موقع', 'ping -c 4 google.com', 'بيختبر DNS كمان'],
+      ['ترجمة اسم لعنوان', 'nslookup google.com', 'أو dig google.com'],
+      ['البورتات المستمعة', 'ss -tulpn', 'مين فاتح بورتات على الجهاز'],
+      ['الاتصالات الحالية', 'ss -tunap', ''],
+      ['تنزيل ملف', 'wget https://example.com/file.zip', ''],
+      ['جلب محتوى رابط', 'curl https://example.com', ''],
+      ['حفظ رابط في ملف', 'curl -o file.html https://example.com', ''],
+      ['هيدرز بس', 'curl -I https://example.com', 'حالة السيرفر ونوعه'],
+      ['مسار الحزم لموقع', 'traceroute google.com', ''],
+      ['جدول ARP', 'ip neigh', 'الأجهزة المعروفة على الشبكة المحلية'],
+      ['إعدادات DNS', 'cat /etc/resolv.conf', ''],
+      ['اسم الجهاز', 'hostname', '']
+    ]},
+    { title: '📦 الحزم والتحديثات', steps: [
+      ['تحديث قائمة الحزم', 'sudo apt update', 'أول خطوة دايمًا في ديبيان/أوبونتو'],
+      ['ترقية النظام', 'sudo apt upgrade -y', ''],
+      ['تثبيت برنامج', 'sudo apt install nmap -y', 'غيّر اسم البرنامج'],
+      ['حذف برنامج', 'sudo apt remove nmap', ''],
+      ['حذف مع الإعدادات', 'sudo apt purge nmap', ''],
+      ['تنظيف الحزم الزايدة', 'sudo apt autoremove', ''],
+      ['بحث عن حزمة', 'apt search keyword', ''],
+      ['معلومات حزمة', 'apt show nmap', ''],
+      ['حزم متثبتة', 'dpkg -l | grep nmap', ''],
+      ['تثبيت ملف deb', 'sudo dpkg -i file.deb', 'وبعدها sudo apt install -f لو في نقص']
+    ]},
+    { title: '💾 الأقراص والمساحة', steps: [
+      ['مساحة الأقراص', 'df -h', 'المستخدم والفاضي لكل قسم'],
+      ['أكبر مجلدات هنا', 'du -h --max-depth=1 . | sort -h', 'مين واكل المساحة'],
+      ['الأقراص والأقسام', 'lsblk', 'شجرة الأقراص'],
+      ['تفاصيل الأقراص', 'sudo fdisk -l', ''],
+      ['تركيب قسم', 'sudo mount /dev/sdb1 /mnt', ''],
+      ['فك تركيب', 'sudo umount /mnt', ''],
+      ['الرام والسواب', 'free -h', 'الذاكرة المستخدمة والفاضية'],
+      ['معلومات المعالج', 'lscpu', ''],
+      ['أجهزة USB', 'lsusb', ''],
+      ['أجهزة PCI', 'lspci', '']
+    ]},
+    { title: '🗜️ الضغط والأرشفة', steps: [
+      ['ضغط مجلد tar.gz', 'tar -czvf archive.tar.gz folder', ''],
+      ['فك tar.gz', 'tar -xzvf archive.tar.gz', ''],
+      ['عرض محتويات أرشيف', 'tar -tzvf archive.tar.gz', 'من غير فك'],
+      ['ضغط zip', 'zip -r archive.zip folder', ''],
+      ['فك zip', 'unzip archive.zip', ''],
+      ['ضغط ملف واحد', 'gzip file.txt', 'بيبقى file.txt.gz'],
+      ['فك gzip', 'gunzip file.txt.gz', '']
+    ]},
+    { title: '✂️ فلترة النصوص', steps: [
+      ['استخراج عمود', "awk '{print $1}' file.txt", 'أول عمود من كل سطر'],
+      ['استبعاد أسطر', 'grep -v "pattern" file.txt', 'كل الأسطر ما عدا اللي فيها الكلمة'],
+      ['عدّ الأسطر المطابقة', 'grep -c "error" log.txt', ''],
+      ['استبدال نص', "sed 's/old/new/g' file.txt", 'بيعرض النتيجة، ضيف -i للحفظ في الملف'],
+      ['ترتيب أسطر', 'sort file.txt', ''],
+      ['ترتيب رقمي', 'sort -n numbers.txt', ''],
+      ['إزالة المكرر', 'sort file.txt | uniq', 'لازم ترتيب الأول'],
+      ['عدّ التكرارات', 'sort file.txt | uniq -c | sort -nr', 'الأكثر تكرارًا فوق'],
+      ['قص أعمدة بفاصل', 'cut -d: -f1 /etc/passwd', 'أسماء المستخدمين بس'],
+      ['تحويل حروف صغيرة لكبيرة', "tr 'a-z' 'A-Z' < file.txt", ''],
+      ['دمج أوامر ببايب', 'ps aux | grep ssh', '| بيبعت ناتج أمر للي بعده']
+    ]},
+    { title: '🐚 الشل والمتغيرات', steps: [
+      ['عرض متغير', 'echo $HOME', 'أو $USER و$PATH'],
+      ['كل متغيرات البيئة', 'env', ''],
+      ['تعريف متغير', 'name="ibrahim"', 'من غير مسافات حوالين ='],
+      ['استخدام متغير', 'echo $name', ''],
+      ['اختصار لأمر', 'alias ll="ls -la"', 'حطه في ~/.bashrc عشان يثبت'],
+      ['تاريخ الأوامر', 'history', ''],
+      ['تكرار آخر أمر بـsudo', 'sudo !!', ''],
+      ['إعادة تحميل إعدادات الشل', 'source ~/.bashrc', 'بعد تعديل .bashrc'],
+      ['مسح الشاشة', 'clear', 'أو Ctrl+L'],
+      ['مساعدة أمر', 'man ls', 'الدليل الكامل، q للخروج'],
+      ['مساعدة مختصرة', 'ls --help', ''],
+      ['تشغيل سكربت', 'bash script.sh', 'أو ./script.sh بعد chmod +x'],
+      ['جدولة مهام', 'crontab -e', 'مهام دورية تلقائية'],
+      ['عرض مهام مجدولة', 'crontab -l', '']
+    ]},
+    { title: '🔑 SSH ونقل الملفات', steps: [
+      ['دخول جهاز تاني', 'ssh user@192.168.1.10', 'غيّر اليوزر والعنوان'],
+      ['دخول ببورت مختلف', 'ssh -p 2222 user@host', ''],
+      ['نسخ ملف لجهاز تاني', 'scp file.txt user@host:/home/user/', ''],
+      ['جلب ملف من جهاز تاني', 'scp user@host:/path/file.txt .', 'النقطة يعني هنا'],
+      ['مزامنة مجلد', 'rsync -av folder/ user@host:/backup/', 'بينقل المتغير بس'],
+      ['عمل مفتاح SSH', 'ssh-keygen -t ed25519', 'زوج مفاتيح للدخول من غير كلمة مرور'],
+      ['نسخ مفتاحك للسيرفر', 'ssh-copy-id user@host', 'بعدها الدخول بالمفتاح'],
+      ['نفق بورت', 'ssh -L 8080:localhost:80 user@host', 'بورت محلي يوصل لخدمة بعيدة']
+    ]},
+    { title: '🖥️ معلومات النظام', steps: [
+      ['إصدار الكيرنل', 'uname -r', ''],
+      ['كل معلومات النظام', 'uname -a', ''],
+      ['توزيعة لينكس', 'cat /etc/os-release', 'الاسم والإصدار'],
+      ['الجهاز شغال من إمتى', 'uptime', 'ومتوسط الحمل'],
+      ['التاريخ والوقت', 'date', ''],
+      ['تقويم الشهر', 'cal', ''],
+      ['رسائل الكيرنل', 'dmesg | tail -20', 'آخر رسائل الهاردوير'],
+      ['آخر لوجز النظام', 'journalctl -n 50', ''],
+      ['إعادة تشغيل', 'sudo reboot', ''],
+      ['إطفاء', 'sudo shutdown now', 'أو shutdown -h +10 بعد 10 دقايق']
+    ]},
+    { title: '🛡️ فحص أمان سريع', steps: [
+      ['مين داخل دلوقت', 'w', 'ومين بيعمل إيه'],
+      ['آخر محاولات دخول فاشلة', 'sudo lastb | head', 'محاولات تخمين كلمات المرور'],
+      ['بورتات مستمعة ومين فاتحها', 'sudo ss -tulpn', 'خدمات معرضة للشبكة'],
+      ['عمليات شغالة كـroot', 'ps aux | grep root', ''],
+      ['مهام مجدولة لكل المستخدمين', 'sudo ls -la /etc/cron*', 'أماكن اختباء شائعة'],
+      ['ملفات اتعدلت مؤخرًا', 'find /etc -mtime -1 2>/dev/null', 'تغييرات إعدادات حديثة'],
+      ['حسابات بصلاحية root', "awk -F: '$3==0 {print $1}' /etc/passwd", 'لازم يبقى root بس'],
+      ['هاش ملف للتحقق', 'sha256sum file.txt', 'مقارنة بصمة الملف'],
+      ['جدار الحماية UFW', 'sudo ufw status verbose', 'القواعد الحالية'],
+      ['قواعد iptables', 'sudo iptables -L -n', '']
+    ]}
+  ];
+  var LINUX_PLAYBOOKS = LINUX_SECTIONS.map(function (sec) {
+    return {
+      id: 'linux-' + sec.title,
+      title: sec.title,
+      steps: sec.steps.map(function (st) {
+        return { title: st[0], cmd: st[1], expect: st[2] || '' };
+      })
+    };
+  });
+
+  /* Beginner guide shown at the top of the Linux machine. */
+  var LINUX_GUIDE = [
+    { title: 'إيه هو التيرمينال؟',
+      body: 'التيرمينال هو المكان اللي بتكلم فيه لينكس بالنص بدل الماوس. بتكتب أمر، تدوس Enter، وهو ينفذ ويرد عليك. كل أوامر الماشين دي بتتكتب هناك، وزر النسخ جنب كل أمر بيجهزهولك تلصقه على طول.' },
+    { title: 'الأمر بيتكون من إيه؟',
+      body: 'أي أمر غالبًا 3 حتت: اسم الأمر، وبعده اختيارات تبدأ بشرطة (زي ‎-la‎)، وبعده الهدف (ملف أو مجلد). مثال: ‎ls -la /home‎ يعني اعرض كل ملفات مجلد home بالتفاصيل. الاختيارات بتغيّر طريقة شغل الأمر، مش الأمر نفسه.' },
+    { title: 'المسارات: مطلق ونسبي',
+      body: 'المسار المطلق يبدأ بـ/ من جذر النظام، زي ‎/etc/passwd‎. المسار النسبي من مكانك الحالي، زي ‎folder/file.txt‎. النقطة . يعني هنا، و.. يعني المجلد اللي فوق، و~ يعني مجلد البيت بتاعك.' },
+    { title: 'إيه هي sudo؟',
+      body: 'sudo بتديك صلاحيات المدير (root) لأمر واحد. هتحتاجها في التثبيت وتعديل ملفات النظام. استخدمها بس لما الأمر يطلبها فعلًا، لأن الغلطة بصلاحيات المدير ممكن تبوّظ النظام.' },
+    { title: 'أوامر خطيرة خلي بالك منها',
+      body: '‎rm -rf‎ بيمسح من غير ما يسأل ومفيش تراجع. قبل أي حذف، اتأكد من المسار بـpwd وls. ومتشغّلش سكربت من النت على طول من غير ما تقراه.' },
+    { title: 'لو نسيت أمر أو اختياراته',
+      body: 'اكتب ‎man‎ وبعده اسم الأمر (زي ‎man ls‎) يفتح الدليل الكامل، وq للخروج. أو ‎ls --help‎ لملخص سريع. وسهم فوق في الكيبورد بيرجع أوامرك اللي فاتت، وTab بيكمل أسماء الملفات لوحده.' },
+    { title: 'خطة تعلم من الصفر',
+      body: 'ابدأ بقسم التنقل والملفات وجرّب كل أمر بإيدك، وبعده عرض النصوص والبحث، وبعده الصلاحيات والمستخدمين. بعد كده العمليات والشبكة، وسيب فحص الأمان للآخر. علّم على كل أمر جرّبته عشان تشوف تقدمك في حلقة الداشبورد.' }
+  ];
+
   /* ---------- command cheat sheet ---------- */
   var COMMANDS = [
     { cat: 'Nmap', title: 'اكتشاف أجهزة الشبكة', cmd: 'nmap -sn 192.168.1.0/24', desc: 'مين صاحي على الشبكة' },
@@ -367,6 +605,11 @@
     { cat: 'Linux', title: 'معلومات النظام', cmd: 'uname -a', desc: '' },
     { cat: 'Linux', title: 'البورتات المستمعة', cmd: 'ss -tulpn', desc: 'على جهازك أو بعد الدخول' }
   ];
+  LINUX_PLAYBOOKS.forEach(function (sec) {
+    sec.steps.forEach(function (st) {
+      COMMANDS.push({ cat: 'Linux', title: st.title, cmd: st.cmd, desc: st.expect });
+    });
+  });
   function searchCommands(query) {
     var q = String(query || '').trim().toLowerCase();
     if (!q) return COMMANDS.slice();
@@ -381,7 +624,8 @@
     assessService: assessService, assessServices: assessServices,
     riskScore: riskScore, parseNmapXml: parseNmapXml,
     machineProgress: machineProgress, buildReport: buildReport,
-    COMMANDS: COMMANDS, searchCommands: searchCommands
+    COMMANDS: COMMANDS, searchCommands: searchCommands,
+    LINUX_PLAYBOOKS: LINUX_PLAYBOOKS, LINUX_GUIDE: LINUX_GUIDE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CLLogic = api;
