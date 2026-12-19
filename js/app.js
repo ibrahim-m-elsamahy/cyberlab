@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.13.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.14.0 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -19,6 +19,8 @@
     { id: 'commands', label: 'الأوامر', icon: '>_', sub: 'مكتبة أوامر جاهزة للنسخ' },
     { id: 'vault', label: 'الخزنة', icon: '🔒', sub: 'ملاحظات وتقارير مشفرة بكلمة مرورك' },
     { id: 'achievements', label: 'إنجازاتي', icon: '🏅', sub: 'شاراتك وتقدمك في اللاب' },
+    { id: 'profile', label: 'بروفايلي', icon: '👤', sub: 'اسمك ومستواك وXP بتاعك' },
+    { id: 'leaderboard', label: 'الليدربورد', icon: '🏆', sub: 'ترتيب مستخدمي CyberLab' },
     { id: 'settings', label: 'الإعدادات', icon: '⚙', sub: 'البروفايل والبيانات' }
   ];
   var STATUSES = { todo: 'لسه ما بدأتش', doing: 'شغال عليها', rooted: 'خلصتها ✓' };
@@ -578,6 +580,17 @@
   var I18N_EN = {
     'الرئيسية': 'Home', 'اللاب': 'Lab', 'الفحص': 'Scan',
     'الأوامر': 'Commands', 'الخزنة': 'Vault', 'الإعدادات': 'Settings',
+    'إنجازاتي': 'Achievements', 'بروفايلي': 'My profile',
+    'الليدربورد': 'Leaderboard',
+    'شاراتك وتقدمك في اللاب': 'Your badges and lab progress',
+    'اسمك ومستواك وXP بتاعك': 'Your name, level and XP',
+    'ترتيب مستخدمي CyberLab': 'CyberLab user rankings',
+    'اللاب والفحص والخزنة في نظرة واحدة': 'Lab, scan and vault at a glance',
+    'الماشينز وخطوات الهجوم والتقارير': 'Machines, attack steps and reports',
+    'استورد نتيجة Nmap وحلّل المخاطر': 'Import Nmap results and analyze risk',
+    'مكتبة أوامر جاهزة للنسخ': 'Copy-ready command library',
+    'ملاحظات وتقارير مشفرة بكلمة مرورك': 'Notes and reports encrypted with your password',
+    'البروفايل والبيانات': 'Profile and data',
     'مساعد اللاب': 'Lab Assistant', 'ماشينز اللاب': 'Lab Machines',
     'تحليل الفحص': 'Scan Analysis', 'مكتبة الأوامر': 'Commands Library',
     'الخزنة المشفرة': 'Encrypted Vault',
@@ -784,7 +797,7 @@
     'تصدير نسخة تقدم JSON': 'Export progress JSON',
     'استيراد ودمج نسخة تقدم': 'Import and merge progress'
   });
-  /* ---------- accounts + progress sync (v2.13.0) ----------
+  /* ---------- accounts + progress sync (v2.14.0) ----------
      Optional Supabase Auth account. Guests keep everything locally.
      Only learning progress syncs; VaultX, passwords, secrets and the
      laptop-link token never leave the device. */
@@ -835,12 +848,17 @@
     return acct('Signed in — not synced yet', 'مسجل دخول — لسه ما اتزامنش');
   }
   function drawerAccountHtml() {
-    var name = authSession ? authSession.user.email
+    var name = publicProfile
+      ? (publicProfile.display_name || publicProfile.username) +
+        ' · @' + publicProfile.username + ' · ' +
+        acct('Level ', 'مستوى ') + (publicProfile.level || 1)
+      : authSession ? authSession.user.email
       : acct('Guest', 'ضيف');
     return '<button type="button" class="drawer-account" ' +
       'data-action="account-open" aria-label="' +
       esc(acct('Account and progress sync', 'الحساب ومزامنة التقدم')) + '">' +
-      '<span class="drawer-account-icon" aria-hidden="true">👤</span>' +
+      (publicProfile ? avatarHtml(publicProfile, 'drawer-profile-avatar')
+        : '<span class="drawer-account-icon" aria-hidden="true">👤</span>') +
       '<span class="drawer-account-text"><strong>' + esc(name) + '</strong>' +
       '<span>' + esc(syncStatusText()) + '</span></span></button>';
   }
@@ -909,15 +927,19 @@
           acct('Sync now', 'مزامنة دلوقتي') + '</button>' +
         '<button type="button" class="btn" data-action="account-logout"' +
           (accountBusy ? ' disabled' : '') + '>' +
-          acct('Sign out', 'تسجيل خروج') + '</button></div>' +
+          acct('Sign out', 'تسجيل خروج') + '</button>' +
+        '<button type="button" class="btn" data-action="nav" data-view="profile">' +
+          acct('My profile', 'بروفايلي') + '</button>' +
+        '<button type="button" class="btn" data-action="nav" data-view="leaderboard">' +
+          acct('Leaderboard', 'الليدربورد') + '</button></div>' +
       backupButtonsHtml() + '</div>';
     return html;
   }
   function refreshAccountUi() {
-    var dc = $('drawerAccount');
-    if (dc) dc.innerHTML = drawerAccountHtml();
-    if (ui.view === 'settings') {
-      renderSettings();
+    renderNav();
+    if (ui.view === 'settings' || ui.view === 'profile' ||
+        ui.view === 'leaderboard' || ui.view === 'dashboard') {
+      renderView();
       translateDom(document.body);
     }
   }
@@ -943,6 +965,8 @@
             data.error_description || data.error)) || ('HTTP ' + res.status);
           var err = new Error(msg);
           err.status = res.status;
+          err.code = data && data.code;
+          err.details = data && (data.details || data.hint);
           throw err;
         }
         return data;
@@ -1075,6 +1099,8 @@
       .catch(function () { /* local sign-out still happens */ })
       .then(function () {
         authSession = null; accountBusy = false;
+        publicProfile = null; profileLoadedFor = '';
+        profileMessage = ''; persistPublicProfile();
         authMeta.pendingSync = false; persistAuth();
         accountMessage = acct('Signed out. Guest progress stays on this device.',
           'تم تسجيل الخروج. تقدم الضيف لسه على الجهاز ده.');
@@ -1097,6 +1123,7 @@
     authMeta.localUpdatedAt = new Date().toISOString();
     if (!accountConfigured() || !authSession) { persistAuth(); return; }
     authMeta.pendingSync = true; persistAuth();
+    scheduleProfileStats();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(function () { syncNow(true); }, 2500);
   }
@@ -1145,6 +1172,7 @@
       persistAuth();
       accountMessage = acct('Progress synced.', 'التقدم اتزامن.');
       renderView();
+      fetchOwnProfile();
     }).catch(function (err) {
       accountBusy = false;
       authMeta.pendingSync = true; persistAuth();
@@ -1156,6 +1184,436 @@
   window.addEventListener('online', function () {
     if (authMeta.pendingSync) syncNow(true);
   });
+
+  /* ---------- public profile + leaderboard (v2.14.0) ----------
+     Only public profile fields leave the device: username, display
+     name, avatar, bio and learning stats. No email, VaultX, secrets
+     or laptop-link token are ever sent to the profiles table. */
+  var PROFILE_FIELDS = 'user_id,username,display_name,avatar_emoji,' +
+    'avatar_color,bio,xp,level,progress_percent,ctf_points,' +
+    'badges_count,updated_at';
+  var AVATAR_EMOJIS = ['🥷', '💀', '🐧', '🛡️', '⚡', '🔥', '🎯', '👾',
+    '🤖', '🦊', '🐺', '🦅'];
+  var AVATAR_COLORS = ['#22c55e', '#38bdf8', '#a78bfa', '#f43f5e',
+    '#f59e0b', '#2dd4bf', '#e879f9', '#facc15'];
+  var publicProfile = null;
+  var profileLoadedFor = '';
+  var profileBusy = false;
+  var profileMessage = '';
+  var profileSetupNeeded = false;
+  var profileDraft = { username: '', displayName: '', bio: '',
+    avatarEmoji: '🥷', avatarColor: '#22c55e' };
+  var profileStatsTimer = null;
+  var leaderboardState = { rows: null, loading: false, error: '',
+    setupNeeded: false, loaded: false };
+  try {
+    var cachedProfile = JSON.parse(
+      localStorage.getItem(AUTH_KEY + '.profile') || 'null');
+    if (authSession && cachedProfile &&
+        cachedProfile.user_id === authSession.user.id) {
+      publicProfile = cachedProfile;
+      profileLoadedFor = authSession.user.id;
+    }
+  } catch (e) { /* no cached profile */ }
+  function persistPublicProfile() {
+    try {
+      if (publicProfile) {
+        localStorage.setItem(AUTH_KEY + '.profile',
+          JSON.stringify(publicProfile));
+      } else {
+        localStorage.removeItem(AUTH_KEY + '.profile');
+      }
+    } catch (e) { /* cache only */ }
+  }
+  function profileStats() { return L.computeProfileStats(state); }
+  function isProfilesSetupError(err) {
+    var text = String((err && (err.message + ' ' + (err.code || '') +
+      ' ' + (err.details || ''))) || '');
+    return /PGRST205|42P01|schema cache|relation .* does not exist|could not find the table/i
+      .test(text);
+  }
+  function profilesSetupText() {
+    return acct(
+      'The leaderboard is almost ready: the profiles table still needs to be created once in Supabase. Ask Ibrahim to run the new profiles SQL from supabase/schema.sql, then refresh.',
+      'الليدربورد قرب يجهز: جدول profiles لسه محتاج يتعمل مرة واحدة في Supabase. خلي إبراهيم يشغّل SQL البروفايلات الجديد من supabase/schema.sql وبعدين حدّث.');
+  }
+  function refreshProfileUi() {
+    renderNav();
+    if (ui.view === 'profile' || ui.view === 'leaderboard' ||
+        ui.view === 'dashboard') {
+      renderView();
+    }
+    translateDom(document.body);
+  }
+  function updateProfileStats() {
+    if (!authSession || !publicProfile || profileSetupNeeded) {
+      return Promise.resolve(false);
+    }
+    var stats = profileStats();
+    var body = { xp: stats.xp, level: stats.level,
+      progress_percent: stats.progress_percent,
+      ctf_points: stats.ctf_points, badges_count: stats.badges_count,
+      updated_at: new Date().toISOString() };
+    return ensureFreshSession().then(function (session) {
+      return supabaseRequest('/rest/v1/profiles?user_id=eq.' +
+        encodeURIComponent(session.user.id), {
+          method: 'PATCH', token: session.accessToken,
+          prefer: 'return=representation', body: body
+        });
+    }).then(function (rows) {
+      if (rows && rows[0]) {
+        publicProfile = rows[0];
+        persistPublicProfile();
+        renderNav();
+      }
+      return true;
+    }).catch(function (err) {
+      if (isProfilesSetupError(err)) profileSetupNeeded = true;
+      return false;
+    });
+  }
+  function scheduleProfileStats() {
+    if (!authSession || !publicProfile) return;
+    clearTimeout(profileStatsTimer);
+    profileStatsTimer = setTimeout(updateProfileStats, 3000);
+  }
+  function fetchOwnProfile() {
+    if (!accountConfigured() || !authSession) return Promise.resolve(null);
+    var userId = authSession.user.id;
+    return ensureFreshSession().then(function (session) {
+      return supabaseRequest('/rest/v1/profiles?select=' +
+        PROFILE_FIELDS + '&user_id=eq.' +
+        encodeURIComponent(session.user.id), {
+          token: session.accessToken
+        });
+    }).then(function (rows) {
+      profileSetupNeeded = false;
+      profileLoadedFor = userId;
+      publicProfile = (rows && rows[0]) || null;
+      persistPublicProfile();
+      if (publicProfile) {
+        profileDraft = { username: publicProfile.username || '',
+          displayName: publicProfile.display_name || '',
+          bio: publicProfile.bio || '',
+          avatarEmoji: publicProfile.avatar_emoji || '🥷',
+          avatarColor: publicProfile.avatar_color || '#22c55e' };
+        return updateProfileStats().then(function () {
+          refreshProfileUi();
+          return publicProfile;
+        });
+      }
+      refreshProfileUi();
+      return null;
+    }).catch(function (err) {
+      profileLoadedFor = userId;
+      if (isProfilesSetupError(err)) {
+        profileSetupNeeded = true;
+        profileMessage = profilesSetupText();
+      }
+      refreshProfileUi();
+      return null;
+    });
+  }
+  function captureProfileDraft() {
+    if ($('publicUsername')) {
+      profileDraft.username = $('publicUsername').value;
+    }
+    if ($('publicDisplayName')) {
+      profileDraft.displayName = $('publicDisplayName').value;
+    }
+    if ($('publicBio')) profileDraft.bio = $('publicBio').value;
+  }
+  function savePublicProfile() {
+    if (!authSession || profileBusy) return;
+    captureProfileDraft();
+    var checked = L.validateUsername(profileDraft.username);
+    var displayName = profileDraft.displayName.trim();
+    var bio = profileDraft.bio.trim();
+    if (!checked.ok) {
+      profileMessage = acct(
+        'Username must be 3–20 characters, start with a letter, and use only English letters, numbers or underscore.',
+        'اسم المستخدم لازم 3–20 حرف، يبدأ بحرف، ويكون حروف إنجليزي وأرقام أو _ بس.');
+      renderProfile(); translateDom(document.body); return;
+    }
+    if (displayName.length > 40 || bio.length > 160) {
+      profileMessage = acct(
+        'Display name must be 40 characters or less and bio 160 or less.',
+        'اسم العرض 40 حرف بالكتير والبايو 160 بالكتير.');
+      renderProfile(); translateDom(document.body); return;
+    }
+    profileBusy = true;
+    profileMessage = acct('Saving your profile…', 'بنحفظ بروفايلك…');
+    renderProfile(); translateDom(document.body);
+    var stats = profileStats();
+    ensureFreshSession().then(function (session) {
+      return supabaseRequest('/rest/v1/profiles?on_conflict=user_id', {
+        method: 'POST', token: session.accessToken,
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: { user_id: session.user.id, username: checked.username,
+          display_name: displayName || checked.username,
+          avatar_emoji: profileDraft.avatarEmoji,
+          avatar_color: profileDraft.avatarColor, bio: bio,
+          xp: stats.xp, level: stats.level,
+          progress_percent: stats.progress_percent,
+          ctf_points: stats.ctf_points,
+          badges_count: stats.badges_count,
+          updated_at: new Date().toISOString() }
+      });
+    }).then(function (rows) {
+      profileBusy = false;
+      profileSetupNeeded = false;
+      publicProfile = (rows && rows[0]) || publicProfile;
+      profileLoadedFor = authSession.user.id;
+      persistPublicProfile();
+      leaderboardState.loaded = false;
+      profileMessage = acct('Profile saved. You are on the leaderboard now.',
+        'البروفايل اتحفظ. إنت دلوقتي في الليدربورد.');
+      refreshProfileUi();
+    }).catch(function (err) {
+      profileBusy = false;
+      if (isProfilesSetupError(err)) {
+        profileSetupNeeded = true;
+        profileMessage = profilesSetupText();
+      } else if (err.status === 409 ||
+          /duplicate|unique|23505/i.test(err.message + ' ' +
+            (err.code || '') + ' ' + (err.details || ''))) {
+        profileMessage = acct(
+          'That username is already taken. Try another one.',
+          'اسم المستخدم ده متاخد. جرّب اسم تاني.');
+      } else {
+        profileMessage = acct('Could not save profile: ',
+          'مش قادر أحفظ البروفايل: ') + err.message;
+      }
+      renderProfile(); translateDom(document.body);
+    });
+  }
+  function fetchLeaderboard() {
+    if (leaderboardState.loading) return;
+    leaderboardState.loading = true;
+    leaderboardState.error = '';
+    if (ui.view === 'leaderboard') {
+      renderLeaderboard(); translateDom(document.body);
+    }
+    supabaseRequest('/rest/v1/profiles?select=' + PROFILE_FIELDS +
+      '&order=xp.desc,ctf_points.desc,progress_percent.desc&limit=50')
+      .then(function (rows) {
+        leaderboardState.rows = L.rankProfiles(rows || []);
+        leaderboardState.setupNeeded = false;
+        leaderboardState.loaded = true;
+        leaderboardState.loading = false;
+        if (ui.view === 'leaderboard') refreshProfileUi();
+      }).catch(function (err) {
+        leaderboardState.loading = false;
+        leaderboardState.loaded = true;
+        if (isProfilesSetupError(err)) {
+          leaderboardState.setupNeeded = true;
+          leaderboardState.rows = null;
+        } else {
+          leaderboardState.error = err.message;
+        }
+        if (ui.view === 'leaderboard') refreshProfileUi();
+      });
+  }
+  function avatarHtml(profile, sizeClass) {
+    var color = /^#[0-9a-fA-F]{6}$/.test(profile.avatar_color || '')
+      ? profile.avatar_color : '#22c55e';
+    return '<span class="profile-avatar ' + (sizeClass || '') +
+      '" style="background:' + color + '" aria-hidden="true">' +
+      esc(profile.avatar_emoji || '🥷') + '</span>';
+  }
+  function profileStatsHtml(stats) {
+    var nextText = stats.level >= 50
+      ? acct('Max level reached', 'وصلت لأعلى مستوى')
+      : acct('Next level at ', 'المستوى الجاي عند ') +
+        stats.nextLevelXp + ' XP';
+    return '<div class="profile-stats">' +
+      '<div><strong>' + stats.xp + '</strong><span>XP</span></div>' +
+      '<div><strong>' + acct('Level ', 'مستوى ') + stats.level +
+        '</strong><span>' + esc(nextText) + '</span></div>' +
+      '<div><strong>' + stats.progress_percent + '%</strong><span>' +
+        acct('Progress', 'التقدم') + '</span></div>' +
+      '<div><strong>' + stats.ctf_points + '</strong><span>' +
+        acct('CTF points', 'نقاط CTF') + '</span></div>' +
+      '<div><strong>' + stats.badges_count + '</strong><span>' +
+        acct('Badges', 'شارات') + '</span></div></div>' +
+      '<div class="progress profile-level-progress"><div style="width:' +
+        stats.levelProgressPercent + '%"></div></div>' +
+      '<p class="muted account-note">' + acct(
+        'XP: 10 per completed step + 100 per completed machine + 2 per CTF point + 50 per badge. Level n starts at 100×(n−1)² XP.',
+        'الـXP: ‏10 لكل خطوة خلصتها + 100 لكل ماشين كاملة + 2 لكل نقطة CTF + 50 لكل شارة. المستوى n بيبدأ عند 100×(n−1)² XP.') +
+      '</p>';
+  }
+  function renderProfile() {
+    var stats = profileStats();
+    var preview = publicProfile || {
+      username: profileDraft.username || 'username',
+      display_name: profileDraft.displayName ||
+        state.profile.name || acct('Your name', 'اسمك'),
+      avatar_emoji: profileDraft.avatarEmoji,
+      avatar_color: profileDraft.avatarColor, bio: profileDraft.bio };
+    var html = '<div class="card glass hero profile-hero">' +
+      avatarHtml(preview, 'profile-avatar-large') +
+      '<div class="hero-text"><h3>' + esc(preview.display_name) +
+      '</h3><p class="muted" dir="ltr">@' + esc(preview.username) +
+      '</p>' + (preview.bio
+        ? '<p class="muted">' + esc(preview.bio) + '</p>' : '') +
+      profileStatsHtml(stats) + '</div></div>';
+    if (profileMessage) {
+      html += '<p class="account-message" role="status">' +
+        esc(profileMessage) + '</p>';
+    }
+    if (profileSetupNeeded) {
+      html += '<div class="card glass"><h3>🛠️ ' +
+        acct('One setup step left', 'فاضل خطوة تجهيز واحدة') +
+        '</h3><p class="muted">' + esc(profilesSetupText()) +
+        '</p></div>';
+    }
+    if (!authSession) {
+      html += '<div class="card glass"><h3>👤 ' +
+        acct('Create your public profile', 'اعمل بروفايلك العام') +
+        '</h3><p class="muted">' + acct(
+          'Sign in first, then choose a username and avatar so your level and XP appear on the leaderboard. Guests can still view the leaderboard, and your email is never shown publicly.',
+          'سجل دخول الأول، وبعدين اختار اسم مستخدم وأفاتار عشان مستواك والـXP يظهروا في الليدربورد. الضيف يقدر يشوف الليدربورد، وإيميلك عمره ما بيظهر للناس.') +
+        '</p><div class="account-actions">' +
+        '<button type="button" class="btn btn-primary" data-action="nav" data-view="settings">' +
+          acct('Sign in', 'تسجيل دخول') + '</button>' +
+        '<button type="button" class="btn" data-action="nav" data-view="leaderboard">' +
+          acct('View leaderboard', 'شوف الليدربورد') +
+        '</button></div></div>';
+      $('view-profile').innerHTML = html;
+      return;
+    }
+    if (!publicProfile && !profileSetupNeeded) {
+      html += '<div class="card glass"><h3>🏆 ' +
+        acct('Choose your username to join the leaderboard',
+          'اختار اسم المستخدم عشان تدخل الليدربورد') +
+        '</h3><p class="muted">' + acct(
+          'Your progress is already synced. Pick a unique username below and your XP will be published automatically.',
+          'تقدمك متزامن خلاص. اختار اسم مستخدم فريد تحت والـXP بتاعك هيتنشر لوحده.') +
+        '</p></div>';
+    }
+    if (!profileDraft.username && publicProfile) {
+      profileDraft = { username: publicProfile.username || '',
+        displayName: publicProfile.display_name || '',
+        bio: publicProfile.bio || '',
+        avatarEmoji: publicProfile.avatar_emoji || '🥷',
+        avatarColor: publicProfile.avatar_color || '#22c55e' };
+    }
+    if (!profileDraft.displayName && !publicProfile) {
+      profileDraft.displayName = state.profile.name || '';
+    }
+    html += '<div class="card glass"><h3>✏️ ' +
+      acct('Edit public profile', 'عدّل بروفايلك العام') + '</h3>' +
+      '<div class="field"><label for="publicUsername">' +
+        acct('Username (unique, English letters/numbers/_)',
+          'اسم المستخدم (فريد، حروف إنجليزي وأرقام و_)') +
+        '</label><input id="publicUsername" type="text" dir="ltr" ' +
+        'autocomplete="username" maxlength="20" value="' +
+        esc(profileDraft.username) + '"></div>' +
+      '<div class="field"><label for="publicDisplayName">' +
+        acct('Display name', 'اسم العرض') +
+        '</label><input id="publicDisplayName" type="text" maxlength="40" value="' +
+        esc(profileDraft.displayName) + '"></div>' +
+      '<div class="field"><label for="publicBio">' +
+        acct('Short bio (optional)', 'بايو قصير (اختياري)') +
+        '</label><textarea id="publicBio" maxlength="160">' +
+        esc(profileDraft.bio) + '</textarea></div>' +
+      '<p class="muted">' + acct('Avatar', 'الأفاتار') + '</p>' +
+      '<div class="avatar-picker">' + AVATAR_EMOJIS.map(function (emoji) {
+        return '<button type="button" class="avatar-choice' +
+          (profileDraft.avatarEmoji === emoji ? ' active' : '') +
+          '" data-action="profile-avatar" data-emoji="' + emoji +
+          '" aria-label="' + esc(acct('Choose avatar ', 'اختار أفاتار ') +
+            emoji) + '">' + emoji + '</button>';
+      }).join('') + '</div>' +
+      '<p class="muted">' + acct('Avatar color', 'لون الأفاتار') + '</p>' +
+      '<div class="avatar-picker">' + AVATAR_COLORS.map(function (color) {
+        return '<button type="button" class="color-choice' +
+          (profileDraft.avatarColor === color ? ' active' : '') +
+          '" style="background:' + color +
+          '" data-action="profile-color" data-color="' + color +
+          '" aria-label="' + esc(acct('Choose color ', 'اختار لون ') +
+            color) + '"></button>';
+      }).join('') + '</div>' +
+      '<div class="account-actions">' +
+      '<button type="button" class="btn btn-primary" data-action="profile-save"' +
+        (profileBusy ? ' disabled' : '') + '>' +
+        acct('Save profile', 'احفظ البروفايل') + '</button>' +
+      '<button type="button" class="btn" data-action="nav" data-view="leaderboard">' +
+        acct('View leaderboard', 'شوف الليدربورد') +
+      '</button></div>' +
+      '<p class="muted account-note">' + acct(
+        'Only your username, display name, avatar, bio and learning stats are public. Your email, VaultX and secrets stay private.',
+        'اللي بيظهر للناس هو اسم المستخدم واسم العرض والأفاتار والبايو وإحصائيات التعلم بس. إيميلك والخزنة والأسرار خاصة.') +
+      '</p></div>';
+    $('view-profile').innerHTML = html;
+  }
+  function renderLeaderboard() {
+    var html = '<div class="card glass hero"><div class="hero-text">' +
+      '<h3>🏆 ' + acct('CyberLab leaderboard', 'ليدربورد CyberLab') +
+      '</h3><p class="muted">' + acct(
+        'Top 50 by XP, then CTF points and progress. Finish steps, machines, CTF challenges and badges to climb.',
+        'أعلى 50 حسب الـXP، وبعدين نقاط CTF والتقدم. خلّص خطوات وماشينز وتحديات CTF وشارات عشان تطلع.') +
+      '</p></div><button type="button" class="btn btn-primary" ' +
+      'data-action="leaderboard-refresh"' +
+      (leaderboardState.loading ? ' disabled' : '') + '>' +
+      acct('Refresh', 'حدّث') + '</button></div>';
+    if (leaderboardState.loading && !leaderboardState.rows) {
+      html += '<div class="card glass"><p class="muted">' +
+        acct('Loading leaderboard…', 'بنحمّل الليدربورد…') + '</p></div>';
+    } else if (leaderboardState.setupNeeded) {
+      html += '<div class="card glass"><h3>🛠️ ' +
+        acct('One setup step left', 'فاضل خطوة تجهيز واحدة') +
+        '</h3><p class="muted">' + esc(profilesSetupText()) +
+        '</p></div>';
+    } else if (leaderboardState.error) {
+      html += '<div class="card glass"><h3>⚠️ ' +
+        acct('Could not load the leaderboard',
+          'مش قادر أحمّل الليدربورد') + '</h3><p class="muted">' +
+        esc(leaderboardState.error) + '</p></div>';
+    } else if (!leaderboardState.rows || !leaderboardState.rows.length) {
+      html += '<div class="card glass"><h3>🏁 ' +
+        acct('No profiles yet', 'لسه مفيش بروفايلات') +
+        '</h3><p class="muted">' + acct(
+          'Be the first: sign in, create your profile, and take the top spot.',
+          'خليك الأول: سجل دخول، اعمل بروفايلك، وخد المركز الأول.') +
+        '</p><div class="account-actions">' +
+        '<button type="button" class="btn btn-primary" data-action="nav" data-view="profile">' +
+        acct('Create my profile', 'اعمل بروفايلي') +
+        '</button></div></div>';
+    } else {
+      html += '<div class="leaderboard-list">' +
+        leaderboardState.rows.map(function (row) {
+          var medal = row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈'
+            : row.rank === 3 ? '🥉' : '#' + row.rank;
+          var mine = authSession &&
+            row.user_id === authSession.user.id;
+          return '<article class="card glass leaderboard-row' +
+            (mine ? ' leaderboard-mine' : '') + '">' +
+            '<div class="leaderboard-rank">' + medal + '</div>' +
+            avatarHtml(row, '') +
+            '<div class="leaderboard-main"><strong>' +
+              esc(row.display_name || row.username) +
+              (mine ? ' <span class="badge status-rooted">' +
+                acct('You', 'إنت') + '</span>' : '') +
+              '</strong><span class="muted" dir="ltr">@' +
+              esc(row.username) + '</span>' +
+              (row.bio ? '<span class="muted">' + esc(row.bio) +
+                '</span>' : '') +
+              '<span class="muted">' + acct('Level ', 'مستوى ') +
+                (Number(row.level) || 1) + ' · ' +
+                (Number(row.progress_percent) || 0) + '% ' +
+                acct('progress', 'تقدم') + ' · 🏁 ' +
+                (Number(row.ctf_points) || 0) + ' · 🏅 ' +
+                (Number(row.badges_count) || 0) + '</span></div>' +
+            '<div class="leaderboard-xp"><strong>' +
+              (Number(row.xp) || 0) + '</strong><span>XP</span></div>' +
+            '</article>';
+        }).join('') + '</div>';
+    }
+    $('view-leaderboard').innerHTML = html;
+  }
+
 
   function translateDom(root) {
     if (currentLang() !== 'en' || !root) return;
@@ -1189,7 +1647,21 @@
         '<span class="drawer-sub">' + esc(v.sub) + '</span></button>';
     }).join('');
     var dn = $('drawerName');
-    if (dn) dn.textContent = state.profile.name || 'إبراهيم';
+    var dav = $('drawerAvatar');
+    if (publicProfile) {
+      if (dn) dn.textContent = (publicProfile.display_name ||
+        publicProfile.username) + ' · @' + publicProfile.username +
+        ' · ' + acct('Level ', 'مستوى ') + (publicProfile.level || 1);
+      if (dav) {
+        dav.textContent = publicProfile.avatar_emoji || '🥷';
+        dav.style.background = /^#[0-9a-fA-F]{6}$/.test(
+          publicProfile.avatar_color || '')
+          ? publicProfile.avatar_color : '';
+      }
+    } else {
+      if (dn) dn.textContent = state.profile.name || 'إبراهيم';
+      if (dav) { dav.textContent = '>_'; dav.style.background = ''; }
+    }
     var da = $('drawerAccount');
     if (da) da.innerHTML = drawerAccountHtml();
     var dc = $('drawerContact');
@@ -1251,7 +1723,7 @@
   function drawerIsOpen() { return drawerState.open; }
   function go(view) {
     ui.view = view;
-    ['dashboard', 'machines', 'machine', 'scan', 'commands', 'vault', 'achievements', 'settings']
+    ['dashboard', 'machines', 'machine', 'scan', 'commands', 'vault', 'achievements', 'profile', 'leaderboard', 'settings']
       .forEach(function (id) { $('view-' + id).classList.toggle('hidden', id !== view); });
     var meta = VIEWS.find(function (v) { return v.id === view; }) ||
       { label: 'الماشين', sub: 'الخدمات وخطوات الهجوم والتقرير' };
@@ -1260,6 +1732,13 @@
     setDrawer(false);
     renderNav();
     renderView();
+    if (view === 'leaderboard' && !leaderboardState.loaded) {
+      fetchLeaderboard();
+    }
+    if (view === 'profile' && authSession &&
+        profileLoadedFor !== authSession.user.id) {
+      fetchOwnProfile();
+    }
     window.scrollTo({ top: 0 });
   }
   var touchStart = null;
@@ -1316,7 +1795,20 @@
       '<div class="card glass hero">' +
         '<div class="hero-text"><h2>' + name + ' &gt;_</h2>' +
         '<p class="muted">اللاب والفحص والخزنة المشفرة في برنامج واحد.<br>' +
-        'اشتغل بس على ماشينز وشبكات بتاعتك أو مصرح لك تختبرها.</p></div>' +
+        'اشتغل بس على ماشينز وشبكات بتاعتك أو مصرح لك تختبرها.</p>' +
+        (publicProfile
+          ? '<button type="button" class="profile-chip" data-action="nav" data-view="profile">' +
+            avatarHtml(publicProfile, 'profile-avatar-small') +
+            '<span dir="ltr">@' + esc(publicProfile.username) + '</span>' +
+            '<strong>' + acct('Level ', 'مستوى ') +
+              (publicProfile.level || 1) + ' · ' +
+              (publicProfile.xp || 0) + ' XP</strong></button>'
+          : authSession
+            ? '<button type="button" class="profile-chip" data-action="nav" data-view="profile">🏆 ' +
+              acct('Create your profile and join the leaderboard',
+                'اعمل بروفايلك وادخل الليدربورد') + '</button>'
+            : '') +
+        '</div>' +
         '<div class="ring" style="' + ring + '" role="img" aria-label="تقدم خطوات الهجوم ' +
           percent + '%"><div class="ring-hole"><strong>' + percent + '%</strong>' +
           '<span>خطواتك</span></div></div>' +
@@ -2190,7 +2682,8 @@
     applyLanguage();
     ({ dashboard: renderDashboard, machines: renderMachines, machine: renderMachine,
        scan: renderScan, commands: renderCommands, vault: renderVault,
-       achievements: renderAchievements,
+       achievements: renderAchievements, profile: renderProfile,
+       leaderboard: renderLeaderboard,
        settings: renderSettings })[ui.view]();
     renderNav();
     translateDom(document.body);
@@ -2668,6 +3161,7 @@
         break;
       case 'set-lang':
         state.settings.lang = btn.dataset.lang === 'en' ? 'en' : 'ar';
+        accountMessage = ''; profileMessage = '';
         save();
         renderView();
         toast(state.settings.lang === 'en' ? 'Language: English' : 'اللغة: العربية');
@@ -2692,6 +3186,17 @@
       case 'account-resend': accountAuthAction('resend'); break;
       case 'account-logout': accountLogout(); break;
       case 'account-sync': syncNow(false); break;
+      case 'profile-save': savePublicProfile(); break;
+      case 'profile-avatar':
+        captureProfileDraft();
+        profileDraft.avatarEmoji = btn.dataset.emoji;
+        renderProfile(); translateDom(document.body); break;
+      case 'profile-color':
+        captureProfileDraft();
+        profileDraft.avatarColor = btn.dataset.color;
+        renderProfile(); translateDom(document.body); break;
+      case 'leaderboard-refresh':
+        leaderboardState.loaded = false; fetchLeaderboard(); break;
       case 'export': exportData(); break;
       case 'import': importMode = 'backup'; $('importFile').click(); break;
       case 'reset':
@@ -2934,6 +3439,6 @@
   applyScene();
   go('dashboard');
   if (accountConfigured() && authSession) {
-    setTimeout(function () { syncNow(true); }, 600);
+    setTimeout(function () { syncNow(true); fetchOwnProfile(); }, 600);
   }
 })();

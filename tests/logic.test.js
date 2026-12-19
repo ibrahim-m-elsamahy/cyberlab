@@ -371,3 +371,53 @@ test('v2.12 progress merge unions done steps and keeps newest fields', () => {
   assert.ok(m1.steps.some(s => s.id === 'custom'), 'custom step preserved');
   assert.equal(merged.updated_at, '2026-12-19T10:00:00.000Z');
 });
+
+test('v2.14 username validation', () => {
+  assert.deepEqual(L.validateUsername(' Ibrahim_1 '),
+    { ok: true, username: 'Ibrahim_1', error: '' });
+  for (const bad of ['', 'ab', '1ibrahim', 'ibrahim-1', 'ibrahim 1',
+    'a'.repeat(21), 'إبراهيم']) {
+    assert.equal(L.validateUsername(bad).ok, false, bad);
+  }
+});
+
+test('v2.14 XP formula and level thresholds are deterministic', () => {
+  assert.equal(L.levelForXp(0).level, 1);
+  assert.equal(L.levelForXp(99).level, 1);
+  assert.equal(L.levelForXp(100).level, 2);
+  assert.equal(L.levelForXp(399).level, 2);
+  assert.equal(L.levelForXp(400).level, 3);
+  assert.equal(L.levelForXp(900).level, 4);
+  assert.equal(L.levelForXp(1000000).level, 50);
+  const state = {
+    machines: [
+      { id: 'linux', steps: [
+        { done: true }, { done: true }, { done: false }, { done: false }] },
+      { id: 'done-machine', steps: [{ done: true }, { done: true }] }
+    ],
+    settings: { ctfSolved: [L.CTF_CHALLENGES[0].id] },
+    vault: { verifier: { data: 'x' } }
+  };
+  const stats = L.computeProfileStats(state);
+  const ctf = L.CTF_CHALLENGES[0].points;
+  // done=4, completed machines=1, badges: first step + complete machine
+  // + Linux 50% + first CTF flag + vault = 5.
+  assert.equal(stats.doneSteps, 4);
+  assert.equal(stats.completedMachines, 1);
+  assert.equal(stats.ctf_points, ctf);
+  assert.equal(stats.badges_count, 5);
+  assert.equal(stats.xp, 4 * 10 + 100 + ctf * 2 + 5 * 50);
+  assert.equal(stats.progress_percent, 67);
+  assert.equal(stats.level, L.levelForXp(stats.xp).level);
+});
+
+test('v2.14 leaderboard ranking sorts XP, CTF, progress, username', () => {
+  const ranked = L.rankProfiles([
+    { username: 'zeta', xp: 500, ctf_points: 10, progress_percent: 90 },
+    { username: 'alpha', xp: 500, ctf_points: 20, progress_percent: 10 },
+    { username: 'beta', xp: 500, ctf_points: 20, progress_percent: 30 },
+    { username: 'top', xp: 900, ctf_points: 0, progress_percent: 1 }
+  ]);
+  assert.deepEqual(ranked.map(p => [p.rank, p.username]),
+    [[1, 'top'], [2, 'beta'], [3, 'alpha'], [4, 'zeta']]);
+});

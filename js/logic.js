@@ -2439,6 +2439,92 @@
       machineOrder: machines.map(function (m) { return m.id; }) };
   }
 
+  /* ---------- public profile XP / level / leaderboard (v2.14.0) ----------
+     XP = 10 per completed step + 100 per fully completed machine
+          + 2 per CTF point + 50 per unlocked badge.
+     Level n starts at 100*(n-1)^2 XP (L1=0, L2=100, L3=400, L4=900,
+     L5=1600, ...), capped at level 50. Deterministic from local state. */
+  function validateUsername(input) {
+    var username = String(input == null ? '' : input).trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(username)) {
+      return { ok: false, username: username, error: 'invalid-username' };
+    }
+    return { ok: true, username: username, error: '' };
+  }
+  function levelForXp(xp) {
+    var value = Math.max(0, Math.floor(Number(xp) || 0));
+    var level = Math.min(50, Math.floor(Math.sqrt(value / 100)) + 1);
+    var start = 100 * Math.pow(level - 1, 2);
+    var next = level >= 50 ? start : 100 * Math.pow(level, 2);
+    return { level: level, xp: value, levelStartXp: start,
+      nextLevelXp: next,
+      levelProgressPercent: next > start
+        ? Math.min(100, Math.round(((value - start) / (next - start)) * 100))
+        : 100 };
+  }
+  function computeProfileStats(state) {
+    var machines = (state && Array.isArray(state.machines))
+      ? state.machines : [];
+    var settings = (state && state.settings) || {};
+    var totalSteps = 0, doneSteps = 0, completedMachines = 0;
+    var byId = {};
+    machines.forEach(function (m) {
+      byId[m.id] = m;
+      var steps = Array.isArray(m.steps) ? m.steps : [];
+      var done = steps.filter(function (st) { return st.done; }).length;
+      totalSteps += steps.length; doneSteps += done;
+      if (steps.length && done === steps.length) completedMachines++;
+    });
+    function machinePercent(id) {
+      var m = byId[id];
+      if (!m || !Array.isArray(m.steps) || !m.steps.length) return 0;
+      var done = m.steps.filter(function (st) { return st.done; }).length;
+      return Math.round((done / m.steps.length) * 100);
+    }
+    var solvedIds = Array.isArray(settings.ctfSolved)
+      ? settings.ctfSolved : [];
+    var ctfPoints = CTF_CHALLENGES.reduce(function (sum, c) {
+      return sum + (solvedIds.indexOf(c.id) !== -1 ? c.points : 0);
+    }, 0);
+    var anyComplete = completedMachines > 0;
+    var badgeConditions = [
+      doneSteps >= 1, doneSteps >= 25, doneSteps >= 50,
+      doneSteps >= 100, doneSteps >= 250, anyComplete,
+      machinePercent('linux') >= 50, machinePercent('famous') >= 100,
+      machinePercent('defense') >= 100, machinePercent('ccna') >= 100,
+      machinePercent('msf') >= 100, solvedIds.length >= 1,
+      ctfPoints >= 500, ctfPoints >= 1000,
+      solvedIds.length >= CTF_CHALLENGES.length,
+      !!(state && state.vault && state.vault.verifier),
+      machines.length >= 5
+    ];
+    var badgesCount = badgeConditions.filter(Boolean).length;
+    var xp = doneSteps * 10 + completedMachines * 100 +
+      ctfPoints * 2 + badgesCount * 50;
+    var lvl = levelForXp(xp);
+    return { xp: xp, level: lvl.level,
+      progress_percent: totalSteps
+        ? Math.round((doneSteps / totalSteps) * 100) : 0,
+      ctf_points: ctfPoints, badges_count: badgesCount,
+      doneSteps: doneSteps, totalSteps: totalSteps,
+      completedMachines: completedMachines,
+      levelStartXp: lvl.levelStartXp, nextLevelXp: lvl.nextLevelXp,
+      levelProgressPercent: lvl.levelProgressPercent };
+  }
+  function rankProfiles(profiles) {
+    return (Array.isArray(profiles) ? profiles.slice() : [])
+      .sort(function (a, b) {
+        return (Number(b.xp) || 0) - (Number(a.xp) || 0) ||
+          (Number(b.ctf_points) || 0) - (Number(a.ctf_points) || 0) ||
+          (Number(b.progress_percent) || 0) -
+            (Number(a.progress_percent) || 0) ||
+          String(a.username || '').localeCompare(String(b.username || ''));
+      })
+      .map(function (profile, index) {
+        return Object.assign({}, profile, { rank: index + 1 });
+      });
+  }
+
   var api = {
     PLAYBOOKS: PLAYBOOKS, playbooksFor: playbooksFor, fillIp: fillIp,
     assessService: assessService, assessServices: assessServices,
@@ -2459,7 +2545,9 @@
     buildProgressData: buildProgressData,
     normalizeProgressData: normalizeProgressData,
     mergeProgressData: mergeProgressData,
-    buildBackup: buildBackup, parseBackup: parseBackup
+    buildBackup: buildBackup, parseBackup: parseBackup,
+    validateUsername: validateUsername, levelForXp: levelForXp,
+    computeProfileStats: computeProfileStats, rankProfiles: rankProfiles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CLLogic = api;
