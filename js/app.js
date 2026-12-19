@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.4 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.5 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -148,6 +148,16 @@
     };
   }
 
+  function badgesMachine() {
+    return {
+      id: 'badges', name: '🏅 إنجازاتي', ip: '', os: 'شارات وتقدم',
+      difficulty: 'متدرجة', status: 'todo',
+      notes: 'شارات بتتكسب من شغلك الحقيقي: خطوات تخلصها، ماشينز ' +
+        'تكملها، ونقاط CTF تجمعها. كل شارة بتتفتح لوحدها لما تحقق شرطها.',
+      services: [], steps: [], createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -165,13 +175,13 @@
       settings: { theme: 'emerald', graphics: 'balanced', lang: 'ar',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
         linuxMachineV1: true, famousAttacksV1: true, ctfV1: true,
-        defenseV1: true, toolsV1: true, ccnaV1: true, msfV1: true,
+        defenseV1: true, toolsV1: true, ccnaV1: true, msfV1: true, badgesV1: true,
         ctfSolved: [] },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }, linuxMachine(), famousMachine(), ctfMachine(), defenseMachine(), toolsMachine(), ccnaMachine(), msfMachine()],
+      }, linuxMachine(), famousMachine(), ctfMachine(), defenseMachine(), toolsMachine(), ccnaMachine(), msfMachine(), badgesMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -256,6 +266,12 @@
       s.settings.msfV1 = true;
       if (!s.machines.some(function (m) { return m.id === 'msf'; })) {
         s.machines.push(msfMachine());
+      }
+    }
+    if (!(raw.settings && raw.settings.badgesV1)) {
+      s.settings.badgesV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'badges'; })) {
+        s.machines.push(badgesMachine());
       }
     }
     if (raw.vault && typeof raw.vault === 'object') {
@@ -574,6 +590,7 @@
   Object.assign(I18N_EN, {"اسحب لترتيب الماشين": "Drag to reorder machine", "رتّب الماشينز بأسهم ⬆ فوق و⬇ تحت، أو اسحب علامة ⠿ جنب الاسم.": "Drag the ⠿ handle next to a machine name to move it up or down.", "ماشينزك بترتيبك": "Your machines, your order", "اتحفظ ترتيب الماشينز": "Machine order saved"});
   Object.assign(I18N_EN, {"⬆ فوق": "⬆ Up", "⬇ تحت": "⬇ Down", "حرّك الماشين لفوق": "Move machine up", "حرّك الماشين لتحت": "Move machine down", "رتّب الماشينز بأسهم ⬆ فوق و⬇ تحت، أو اسحب علامة ⠿ جنب الاسم.": "Reorder machines with the ⬆ Up and ⬇ Down buttons, or drag the ⠿ handle next to the name."});
   Object.assign(I18N_EN, {"Auxiliary يعني إيه": "What Auxiliary means", "Metasploit بالتفصيل: الأساسيات والبحث والإعدادات والـpayloads وmsfvenom والجلسات وأوامر Meterpreter والموديولات المساعدة وهجمات اللاب المشهورة وحل المشاكل. التطبيق على ماشينز اللاب بتاعتك بس.": "Metasploit in detail: the basics, searching, options, payloads, msfvenom, sessions, Meterpreter commands, auxiliary modules, famous lab attacks, and troubleshooting. Practice on your own lab machines only.", "Metasploit بيعمل إيه": "What Metasploit does", "Meterpreter شل عكسي للينكس": "Meterpreter reverse shell for Linux", "Payload يعني إيه": "What a payload means", "Reverse مقابل Bind": "Reverse vs Bind", "Reverse: الجهاز المصاب بيتصل بيك (بيعدي من جدران حماية أكتر). Bind: الجهاز بيفتح بورت وانت تتصل بيه.": "Reverse: the compromised machine connects back to you (gets past more firewalls). Bind: the machine opens a port and you connect to it.", "Staged بيبعت حتة صغيرة تجيب الباقي (meterpreter/reverse_tcp). Stageless كله في حتة واحدة (meterpreter_reverse_tcp).": "Staged sends a small piece that fetches the rest (meterpreter/reverse_tcp). Stageless is all in one piece (meterpreter_reverse_tcp).", "Staged مقابل Stageless": "Staged vs Stageless", "msfvenom بيعمل إيه": "What msfvenom does", "أنا مين وعلى إيه": "Who am I and on what", "أو exploit — نفس النتيجة. وrun -j بيشغله في الخلفية.": "Or exploit — same result. And run -j runs it in the background.", "إطار عمل بيجمع الثغرات الجاهزة (exploits) والحمولات (payloads) وأدوات ما بعد الاختراق في مكان واحد، بدل ما تكتب كل هجوم من الصفر.": "A framework that brings ready-made exploits, payloads, and post-exploitation tools together in one place, instead of writing every attack from scratch.", "إطار هجوم للاب": "An attack framework for the lab", "إعداد عام لكل الموديولات": "A global setting for all modules", "اختيار Payload": "Choosing a payload", "اختيار موديول": "Choosing a module", "الأجهزة المحفوظة": "Saved hosts", "الانتقال لعملية": "Migrating to a process", "البورت اللي هتستنى عليه الاتصال الراجع": "The port you will listen on for the connection back", "البورتات والخدمات المكتشفة": "Discovered ports and services", "التبديل بين المساحات": "Switching between workspaces", "التحقق قبل الهجوم": "Checking before the attack", "الترميز بيغير شكل الكود — للتعليم وفهم كشف الأنتي فايرس": "Encoding changes the shape of the code — for learning and understanding antivirus detection", "الثغرة ما نجحتش: إصدار مختلف، أو بورت مقفول، أو RHOSTS غلط. ابدأ بفحص Nmap من جديد.": "The exploit did not work: a different version, a closed port, or a wrong RHOSTS. Start again with an Nmap scan.", "الخدمات المحفوظة": "Saved services", "الخروج": "Exiting", "الرجوع لورا": "Going back", "العمليات الشغالة": "Running processes", "العنوان اللي الشل العكسي هيتصل بيه — غيّره لعنوان جهازك على شبكة اللاب": "The address the reverse shell will connect to — change it to your machine's address on the lab network", "الـpayload مش مناسب لمعمارية الهدف أو الأنتي فايرس قتله. جرّب payload تاني أو stageless.": "The payload does not fit the target's architecture, or the antivirus killed it. Try another payload or a stageless one.", "القاعدة الذهبية": "The golden rule", "الكود اللي بيتنفذ على الجهاز بعد نجاح الثغرة: شل عادي، أو Meterpreter، أو تنفيذ أمر واحد.": "The code that runs on the machine after the exploit succeeds: a regular shell, Meterpreter, or running a single command.", "الكونسول بطيء": "The console is slow", "اللي عليها Required لازم تتملى قبل التشغيل": "The ones marked Required must be filled in before running", "المساعدة": "Help", "الهجوم فشل من غير رسالة": "The attack failed with no message", "الوضع الهادي من غير بانر — أسرع في الفتح": "Quiet mode with no banner — faster to open", "باب خلفي في سيرفر IRC قديم": "A backdoor in an old IRC server", "بحث برقم CVE": "Searching by CVE number", "بحث بنوع": "Searching by type", "بحث عام": "General search", "بعد الاختيار البرومبت بيتغير لاسم الموديول": "After choosing, the prompt changes to the module name", "بعض الموديولات تقدر تقولك الهدف مصاب ولا لأ من غير هجوم كامل": "Some modules can tell you whether the target is vulnerable without a full attack", "بورت الاستماع": "Listening port", "بورت الهدف": "Target port", "بيجرب طرق معروفة لرفع الصلاحيات على ويندوز اللاب": "Tries known privilege escalation methods on the lab Windows machine", "بيجرب يوزرز وكلمات مرور من ملفاتك على لابك": "Tries usernames and passwords from your files against your lab", "بيحول الشل العادي لـMeterpreter لو أمكن": "Upgrades a regular shell to Meterpreter if possible", "بيخرج من الموديول الحالي من غير ما يقفل الكونسول": "Exits the current module without closing the console", "بيدور في كل الموديولات بالكلمة دي": "Searches all modules for this word", "بيرفع ملف من جهازك لماشين اللاب": "Uploads a file from your machine to the lab machine", "بيشرح الثغرة والأهداف المدعومة والمراجع. اقراه قبل ما تشغل أي حاجة.": "Explains the vulnerability, supported targets, and references. Read it before running anything.", "بيشوف لو FTP بيقبل دخول من غير كلمة مرور": "Checks whether FTP accepts login without a password", "بيعرف إصدار Samba على الهدف": "Identifies the Samba version on the target", "بيفتح شل لينكس عادي جوه الجلسة، وexit للرجوع": "Opens a regular Linux shell inside the session, and exit to go back", "بيفتح واجهة Metasploit. أول مرة بياخد وقت على ما يحمل الموديولات.": "Opens the Metasploit interface. The first time it takes a while to load the modules.", "بيفحص بـNmap ويحفظ النتيجة جوه Metasploit": "Scans with Nmap and saves the result inside Metasploit", "بيفصل شغل كل لاب عن التاني": "Keeps each lab's work separate from the others", "بيفضل ثابت حتى لو غيرت الموديول — يوفر إعادة كتابة": "Stays set even if you change modules — saves retyping", "بيقفل الكونسول وينهي الجلسات المفتوحة": "Closes the console and ends open sessions", "بيقولك الهدف مصاب ولا لأ من غير هجوم": "Tells you whether the target is vulnerable without attacking", "بينزله على جهازك من ماشين اللاب": "Downloads it to your machine from the lab machine", "بينقل الجلسة لعملية برقمها عشان ما تموتش لو العملية الأصلية قفلت": "Migrates the session to a process by its PID so it does not die if the original process closes", "بينهي الجلسة رقم 1": "Ends session number 1", "بيولّد ملفات payload جاهزة بصيغ مختلفة للتدريب في اللاب: ELF للينكس، EXE لويندوز، APK لأندرويد.": "Generates ready payload files in different formats for lab practice: ELF for Linux, EXE for Windows, APK for Android.", "تحديث Metasploit": "Updating Metasploit", "تخمين SSH": "SSH brute forcing", "ترقية شل عادي": "Upgrading a regular shell", "ترميز الـpayload": "Encoding the payload", "تشغيل الكونسول": "Starting the console", "تشغيل الهجوم": "Running the attack", "تصفح الملفات": "Browsing files", "تعليق جلسة والرجوع": "Backgrounding a session and returning", "تنزيل ملف": "Downloading a file", "تنفيذ أوامر عن بعد على بورت 3632": "Remote command execution on port 3632", "توليد ELF للاب": "Generating an ELF for the lab", "ثغرة Samba 3.0.x على Metasploitable": "The Samba 3.0.x vulnerability on Metasploitable", "جلسة فتحت وقفلت بسرعة": "A session opened and closed quickly", "حالة قاعدة البيانات": "Database status", "دخول جلسة": "Entering a session", "دي ثغرة EternalBlue المشهورة": "This is the famous EternalBlue vulnerability", "راجع كل قيمة قبل run، خصوصًا RHOSTS وLHOST": "Review every value before run, especially RHOSTS and LHOST", "رفع الصلاحيات": "Privilege escalation", "رفع ملف": "Uploading a file", "رقم الجلسة اللي عايز تتفاعل معاها": "The number of the session you want to interact with", "شل نظام عادي": "A regular system shell", "عرض الإعدادات": "Showing options", "عرض الجلسات": "Showing sessions", "عرض المتاح للموديول": "Showing what is available for the module", "على كالي التحديث بيجيب exploits جديدة": "On Kali, updating brings new exploits", "على ماشين ويندوز لاب مصابة بس": "Only on a vulnerable lab Windows machine", "عناوين الشبكة على الجهاز المصاب — بداية التحرك الجانبي": "Network addresses on the compromised machine — the start of lateral movement", "عنوان ماشين اللاب اللي هتهاجمها": "The address of the lab machine you will attack", "عنوانك انت": "Your own address", "غالبًا LHOST غلط أو الهدف مش مصاب أصلًا. راجع info وshow options واتأكد من إصدار الخدمة بـNmap.": "Usually LHOST is wrong or the target is not vulnerable at all. Review info and show options, and confirm the service version with Nmap.", "غالبًا بييجي جاهز صح من الموديول": "It usually comes pre-set correctly from the module", "غيّر LHOST لعنوان جهازك": "Change LHOST to your machine's address", "فحص FTP مجهول": "Anonymous FTP check", "فحص SMB": "SMB scanning", "فحص بورتات": "Port scanning", "فحص وحفظ تلقائي": "Scan and save automatically", "فلترة بالنوع والمنصة مع بعض": "Filtering by type and platform together", "قائمة الـpayloads": "The payloads list", "قفل جلسة": "Closing a session", "كشف EternalBlue": "Detecting EternalBlue", "كل الأجهزة اللي فحصتها قبل كده": "All the hosts you have scanned before", "كل الأوامر الأساسية. وhelp وبعده اسم أمر بيشرح الأمر ده.": "All the basic commands. And help followed by a command name explains that command.", "كل العمليات وأرقامها — أساس الانتقال لعملية تانية": "All processes and their PIDs — the basis for migrating to another process", "كل اللي هنا على ماشينز اللاب بتاعتك بس. الـIP في الأوامر هو ماشين اللاب.": "Everything here is for your own lab machines only. The IP in the commands is the lab machine.", "كل اللي يقدر يولده": "Everything it can generate", "كل جلسة برقمها ونوعها والهدف": "Every session with its number, type, and target", "لازم تكون متصلة عشان تحفظ نتائج الفحص": "It must be connected to save scan results", "لقطة شبكة": "Network snapshot", "لو بيانات المدير افتراضية أو ضعيفة": "If the manager credentials are default or weak", "مساحة عمل جديدة": "A new workspace", "مستمع استقبال": "A receiving listener", "مسح إعداد": "Clearing a setting", "مش كل payload ينفع مع كل exploit": "Not every payload works with every exploit", "معلومات الموديول": "Module information", "من جوه Meterpreter: بيرجعك للكونسول والجلسة تفضل عايشة": "From inside Meterpreter: takes you back to the console while the session stays alive", "موديولات مش هجوم مباشر: فحص، تخمين، جمع معلومات. نص شغل Metasploit الحقيقي منها.": "Modules that are not direct attacks: scanning, brute forcing, gathering information. Half of real Metasploit work comes from them.", "نسيت إعداداتك": "You forgot your settings", "هدف الهجوم": "Attack target", "وبعده cd للتنقل وpwd للمجلد الحالي": "Then cd to navigate and pwd for the current directory", "وبعده getuid لمعرفة المستخدم الحالي": "Then getuid to know the current user", "وبعدين set RHOSTS {IP} ثم run": "Then set RHOSTS {IP}, then run", "وبعدين set RHOSTS {IP} ثم run — شل root على طول": "Then set RHOSTS {IP}, then run — a root shell right away", "وبعدين set payload نفس اللي ولدته وset LHOST وLPORT ثم run": "Then set payload to the same one you generated, set LHOST and LPORT, then run", "وبـunsetg للإعداد العام": "And unsetg for a global setting", "وبـworkspace بس بتشوف الكل": "And with workspace alone you see them all", "⚙️ الإعدادات Options": "⚙️ Options", "🎛️ الجلسات Sessions": "🎛️ Sessions", "🎯 هجمات اللاب المشهورة": "🎯 Famous lab attacks", "🐚 أوامر Meterpreter": "🐚 Meterpreter commands", "📘 الأساسيات": "📘 The basics", "📦 الـPayloads": "📦 Payloads", "🔍 البحث واختيار الموديول": "🔍 Searching and choosing a module", "🗄️ قاعدة البيانات والمساحات": "🗄️ Database and workspaces", "🧰 موديولات مساعدة Auxiliary": "🧰 Auxiliary modules", "🩺 مشاكل وحلولها": "🩺 Problems and solutions"});
+  Object.assign(I18N_EN, {"🏅 إنجازاتي": "🏅 My Achievements", "شارات وتقدم": "Badges & progress", "شارات بتتكسب من شغلك الحقيقي: خطوات تخلصها، ماشينز تكملها، ونقاط CTF تجمعها. كل شارة بتتفتح لوحدها لما تحقق شرطها.": "Badges earned from your real work: steps you finish, machines you complete, and CTF points you collect. Each badge unlocks itself when you meet its condition.", "🏅 شاراتك:": "🏅 Your badges:", "كل شارة بتتفتح لوحدها لما تحقق شرطها من شغلك الحقيقي في اللاب.": "Each badge unlocks itself when you meet its condition from your real lab work.", "من الإنجازات": "of achievements", "تمت": "Done", "لسه": "Not yet", "أول خطوة": "First Step", "خلّص أول خطوة في أي ماشين": "Finish your first step in any machine", "بداية قوية": "Strong Start", "خلّص 25 خطوة": "Finish 25 steps", "نص الطريق": "Halfway There", "خلّص 50 خطوة": "Finish 50 steps", "مئوية": "Century", "خلّص 100 خطوة": "Finish 100 steps", "وحش اللاب": "Lab Beast", "خلّص 250 خطوة": "Finish 250 steps", "ماشين كاملة": "Complete Machine", "خلّص ماشين واحدة 100%": "Finish one machine 100%", "صديق لينكس": "Linux Friend", "خلّص 50% من ماشين Linux": "Finish 50% of the Linux machine", "عارف الهجمات": "Attack Expert", "خلّص ماشين أشهر الهجمات كلها": "Finish the whole Famous Attacks machine", "المدافع": "The Defender", "خلّص ماشين كشف الهجمات كلها": "Finish the whole Detect & Respond machine", "مهندس شبكات": "Network Engineer", "خلّص ماشين CCNA كلها": "Finish the whole CCNA machine", "سيد Metasploit": "Metasploit Master", "خلّص ماشين Metasploit كلها": "Finish the whole Metasploit machine", "أول علم": "First Flag", "حل أول تحدية CTF": "Solve your first CTF challenge", "صياد أعلام": "Flag Hunter", "اجمع 500 نقطة CTF": "Collect 500 CTF points", "محترف CTF": "CTF Pro", "اجمع 1000 نقطة CTF": "Collect 1000 CTF points", "بطل CTF": "CTF Champion", "حل كل تحديات CTF": "Solve all CTF challenges", "حارس الخزنة": "Vault Keeper", "اعمل خزنتك المشفرة": "Create your encrypted vault", "جامع الماشينز": "Machine Collector", "خلي عندك 5 ماشينز أو أكتر في اللاب": "Have 5 or more machines in the lab"});
   var _trKeys = null;
   function trText(text) {
     if (currentLang() !== 'en') return text;
@@ -840,7 +857,8 @@
       (m.id === 'linux' ? linuxGuideHtml() : '') +
       (m.id === 'ctf' ? ctfHtml() : '') +
       (m.id === 'tools' ? toolsHtml() : '') +
-      ((m.id === 'ctf' || m.id === 'tools') ? '' :
+      (m.id === 'badges' ? achievementsHtml() : '') +
+      ((m.id === 'ctf' || m.id === 'tools' || m.id === 'badges') ? '' :
       '<div class="card glass"><h3>' +
         (m.id === 'linux' ? 'أقسام الأوامر' :
           (m.id === 'defense' || m.id === 'famous' || m.id === 'ccna' || m.id === 'msf') ? 'الأقسام' : 'خطوات الهجوم') + '</h3>' +
@@ -1025,6 +1043,71 @@
       : 'قوية جدًا — ممتازة.';
     return { score: Math.min(100, Math.round(bits / 1.1)),
       label: label + ' (حوالي ' + bits + ' بت إنتروبيا)' };
+  }
+
+  function achievementsHtml() {
+    var totalSteps = 0, doneSteps = 0;
+    var byId = {};
+    state.machines.forEach(function (m) {
+      byId[m.id] = m;
+      m.steps.forEach(function (st) {
+        totalSteps++;
+        if (st.done) doneSteps++;
+      });
+    });
+    function machinePercent(id) {
+      var m = byId[id];
+      if (!m || !m.steps.length) return 0;
+      var done = m.steps.filter(function (st) { return st.done; }).length;
+      return Math.round((done / m.steps.length) * 100);
+    }
+    var solved = (state.settings.ctfSolved || []).length;
+    var points = L.CTF_CHALLENGES.reduce(function (a, c) {
+      return a + ((state.settings.ctfSolved || []).indexOf(c.id) !== -1 ? c.points : 0);
+    }, 0);
+    var anyComplete = state.machines.some(function (m) {
+      return m.steps.length && m.steps.every(function (st) { return st.done; });
+    });
+    var badges = [
+      ['👣', 'أول خطوة', 'خلّص أول خطوة في أي ماشين', doneSteps >= 1, doneSteps + '/1'],
+      ['🔥', 'بداية قوية', 'خلّص 25 خطوة', doneSteps >= 25, doneSteps + '/25'],
+      ['⚡', 'نص الطريق', 'خلّص 50 خطوة', doneSteps >= 50, doneSteps + '/50'],
+      ['💯', 'مئوية', 'خلّص 100 خطوة', doneSteps >= 100, doneSteps + '/100'],
+      ['🏆', 'وحش اللاب', 'خلّص 250 خطوة', doneSteps >= 250, doneSteps + '/250'],
+      ['🎯', 'ماشين كاملة', 'خلّص ماشين واحدة 100%', anyComplete, anyComplete ? 'تمت' : 'لسه'],
+      ['🐧', 'صديق لينكس', 'خلّص 50% من ماشين Linux', machinePercent('linux') >= 50, machinePercent('linux') + '%'],
+      ['💥', 'عارف الهجمات', 'خلّص ماشين أشهر الهجمات كلها', machinePercent('famous') >= 100, machinePercent('famous') + '%'],
+      ['🛡️', 'المدافع', 'خلّص ماشين كشف الهجمات كلها', machinePercent('defense') >= 100, machinePercent('defense') + '%'],
+      ['🌐', 'مهندس شبكات', 'خلّص ماشين CCNA كلها', machinePercent('ccna') >= 100, machinePercent('ccna') + '%'],
+      ['💀', 'سيد Metasploit', 'خلّص ماشين Metasploit كلها', machinePercent('msf') >= 100, machinePercent('msf') + '%'],
+      ['🏁', 'أول علم', 'حل أول تحدية CTF', solved >= 1, solved + '/1'],
+      ['🥉', 'صياد أعلام', 'اجمع 500 نقطة CTF', points >= 500, points + '/500'],
+      ['🥈', 'محترف CTF', 'اجمع 1000 نقطة CTF', points >= 1000, points + '/1000'],
+      ['🥇', 'بطل CTF', 'حل كل تحديات CTF', solved >= L.CTF_CHALLENGES.length,
+        solved + '/' + L.CTF_CHALLENGES.length],
+      ['🔐', 'حارس الخزنة', 'اعمل خزنتك المشفرة', !!state.vault.verifier,
+        state.vault.verifier ? 'تمت' : 'لسه'],
+      ['🖥️', 'جامع الماشينز', 'خلي عندك 5 ماشينز أو أكتر في اللاب',
+        state.machines.length >= 5, state.machines.length + '/5']
+    ];
+    var unlocked = badges.filter(function (b) { return b[3]; }).length;
+    var percent = Math.round((unlocked / badges.length) * 100);
+    var cards = badges.map(function (b) {
+      return '<div class="card glass" style="margin-top:12px;opacity:' +
+        (b[3] ? '1' : '.55') + '">' +
+        '<div style="display:flex;align-items:center;gap:12px">' +
+        '<div style="font-size:34px">' + (b[3] ? b[0] : '🔒') + '</div>' +
+        '<div style="flex:1;min-width:0"><strong>' + esc(b[1]) + '</strong>' +
+        '<div class="muted">' + esc(b[2]) + '</div></div>' +
+        '<span class="badge ' + (b[3] ? 'status-rooted' : '') + '">' +
+        esc(b[4]) + '</span></div></div>';
+    }).join('');
+    return '<div class="card glass hero"><div class="hero-text">' +
+      '<h3>🏅 شاراتك: ' + unlocked + ' / ' + badges.length + '</h3>' +
+      '<p class="muted">كل شارة بتتفتح لوحدها لما تحقق شرطها من شغلك الحقيقي في اللاب.</p>' +
+      '<div class="progress"><div style="width:' + percent + '%"></div></div>' +
+      '<p class="muted">' + percent + '% من الإنجازات</p>' +
+      '</div></div>' + cards;
   }
 
   function ctfHtml() {
