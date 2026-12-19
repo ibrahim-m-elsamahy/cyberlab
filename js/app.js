@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.2 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.3 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -348,21 +348,34 @@
       : vaultSession.password ? 'مفتوحة دلوقت' : 'مقفولة وآمنة';
     var name = state.profile.name ? 'أهلًا ' + esc(state.profile.name) : 'أهلًا';
     var recent = state.machines.slice(-3).reverse();
+    var ring = 'background:conic-gradient(var(--accent) ' + percent +
+      '%, rgba(255,255,255,.12) ' + percent + '%)';
     $('view-dashboard').innerHTML =
-      '<div class="card glass"><h2>' + name + ' &gt;_</h2>' +
-      '<p class="muted">اللاب والفحص والخزنة المشفرة في برنامج واحد. اشتغل بس على ماشينز وشبكات بتاعتك أو مصرح لك تختبرها.</p>' +
-      '<div class="task-actions">' +
-      '<button type="button" class="btn btn-primary btn-sm" data-action="add-machine">+ ماشين جديدة</button>' +
-      '<button type="button" class="btn btn-sm" data-action="nav" data-view="scan">افحص شبكة</button>' +
-      '<button type="button" class="btn btn-sm" data-action="nav" data-view="vault">الخزنة</button>' +
-      '</div></div>' +
+      '<div class="card glass hero">' +
+        '<div class="hero-text"><h2>' + name + ' &gt;_</h2>' +
+        '<p class="muted">اللاب والفحص والخزنة المشفرة في برنامج واحد.<br>' +
+        'اشتغل بس على ماشينز وشبكات بتاعتك أو مصرح لك تختبرها.</p></div>' +
+        '<div class="ring" style="' + ring + '" role="img" aria-label="تقدم خطوات الهجوم ' +
+          percent + '%"><div class="ring-hole"><strong>' + percent + '%</strong>' +
+          '<span>خطواتك</span></div></div>' +
+      '</div>' +
+      '<div class="quick-grid">' +
+        '<button type="button" class="quick-tile glass" data-action="add-machine">' +
+          '<span class="quick-icon">🖥️</span><span>ماشين جديدة</span></button>' +
+        '<button type="button" class="quick-tile glass" data-action="nav" data-view="scan">' +
+          '<span class="quick-icon">📡</span><span>افحص شبكة</span></button>' +
+        '<button type="button" class="quick-tile glass" data-action="nav" data-view="commands">' +
+          '<span class="quick-icon">⌨️</span><span>الأوامر</span></button>' +
+        '<button type="button" class="quick-tile glass" data-action="nav" data-view="vault">' +
+          '<span class="quick-icon">🔐</span><span>الخزنة</span></button>' +
+      '</div>' +
       '<div class="grid grid-stats">' +
         statCard('ماشينز اللاب', String(state.machines.length), rooted + ' خلصتها', state.machines.length ? (rooted / state.machines.length) * 100 : 0) +
         statCard('خطوات الهجوم', doneSteps + '/' + totalSteps, percent + '% من خطواتك', percent) +
         statCard('الخزنة', (state.vault.count || 0) + ' ملاحظة', vaultState, state.vault.verifier ? 100 : 0) +
         statCard('أوامر جاهزة', String(L.COMMANDS.length), 'في مكتبة الأوامر', 100) +
       '</div>' +
-      '<div class="card glass" style="margin-top:12px"><h3>آخر ماشينز اشتغلت عليها</h3>' +
+      '<div class="card glass section-card"><h3 class="section-title">آخر ماشينز اشتغلت عليها</h3>' +
       (recent.length ? recent.map(machineCard).join('')
         : '<div class="empty">لسه مفيش ماشينز.<br><button type="button" class="btn btn-primary" data-action="add-machine" style="margin-top:12px">ضيف أول ماشين</button></div>') +
       '</div>';
@@ -376,10 +389,11 @@
       '<div class="task-title">' + esc(m.name) + '</div>' +
       '<div class="task-meta">' +
         '<span class="badge mono" dir="ltr">' + esc(m.ip || 'من غير IP') + '</span>' +
-        '<span class="badge">' + esc(STATUSES[m.status]) + '</span>' +
+        '<span class="badge status-' + m.status + '">' + esc(STATUSES[m.status]) + '</span>' +
         '<span class="badge">' + esc(m.difficulty) + '</span>' +
         '<span class="badge">' + m.services.length + ' خدمة</span>' +
-        '<span class="badge">مخاطر ' + score + '/100</span>' +
+        '<span class="badge ' + (score >= 70 ? 'risk-hot' : score >= 40 ? 'risk-warm' : 'risk-cool') +
+          '">مخاطر ' + score + '/100</span>' +
         '<span class="badge">خطوات ' + p.done + '/' + p.total + '</span>' +
       '</div>' +
       '<div class="progress"><div style="width:' + p.percent + '%"></div></div>' +
@@ -452,7 +466,7 @@
       '<div class="task-meta">' +
         '<span class="badge mono" dir="ltr">' + esc(m.ip || 'من غير IP') + '</span>' +
         (m.os ? '<span class="badge">' + esc(m.os) + '</span>' : '') +
-        '<span class="badge">' + esc(STATUSES[m.status]) + '</span>' +
+        '<span class="badge status-' + m.status + '">' + esc(STATUSES[m.status]) + '</span>' +
         '<span class="badge">' + esc(m.difficulty) + '</span>' +
         '<span class="badge">مخاطر ' + L.riskScore(m.services) + '/100</span>' +
       '</div>' +
@@ -796,7 +810,7 @@
         '<p class="muted" style="line-height:1.7">لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. ' +
         'الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. ' +
         'استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.</p>' +
-        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.2</p></div>';
+        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.3</p></div>';
   }
 
   function renderView() {
