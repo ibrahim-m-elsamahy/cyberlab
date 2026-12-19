@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.3 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.3.1 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -1900,22 +1900,20 @@
     return false;
   };
 
-  /* Drag machines by hand to reorder them; order is saved. */
+  /* Drag machines by hand to reorder them; order is saved.
+     Touch + pointer both handled for phone WebViews. */
   var dragState = null;
-  document.addEventListener('pointerdown', function (e) {
-    var handle = e.target.closest ? e.target.closest('[data-drag-machine]') : null;
-    if (!handle) return;
+  function dragStart(handle, clientY) {
     var card = handle.closest('[data-machine-card]');
-    if (!card) return;
-    e.preventDefault();
-    dragState = { card: card, startY: e.clientY, moved: false };
+    if (!card) return false;
+    dragState = { card: card, startY: clientY, moved: false };
     card.classList.add('dragging');
-    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  document.addEventListener('pointermove', function (e) {
+    return true;
+  }
+  function dragMove(clientY) {
     if (!dragState) return;
     var card = dragState.card;
-    var dy = e.clientY - dragState.startY;
+    var dy = clientY - dragState.startY;
     if (Math.abs(dy) > 4) dragState.moved = true;
     card.style.transform = 'translateY(' + dy + 'px)';
     var siblings = Array.prototype.slice.call(
@@ -1926,20 +1924,22 @@
       if (sib === card) return;
       var r = sib.getBoundingClientRect();
       var sibCenter = r.top + r.height / 2;
-      if (dy > 0 && center > sibCenter && card.compareDocumentPosition(sib) &
-          Node.DOCUMENT_POSITION_FOLLOWING) {
+      var after = card.compareDocumentPosition(sib) &
+        Node.DOCUMENT_POSITION_FOLLOWING;
+      if (dy > 0 && after && center > sibCenter) {
         card.parentElement.insertBefore(sib, card);
-        dragState.startY += r.height;
-        card.style.transform = 'translateY(' + (e.clientY - dragState.startY) + 'px)';
-      } else if (dy < 0 && center < sibCenter && card.compareDocumentPosition(sib) &
-          Node.DOCUMENT_POSITION_PRECEDING) {
+        dragState.startY += r.height + 12;
+        card.style.transform =
+          'translateY(' + (clientY - dragState.startY) + 'px)';
+      } else if (dy < 0 && !after && center < sibCenter) {
         card.parentElement.insertBefore(card, sib);
-        dragState.startY -= r.height;
-        card.style.transform = 'translateY(' + (e.clientY - dragState.startY) + 'px)';
+        dragState.startY -= r.height + 12;
+        card.style.transform =
+          'translateY(' + (clientY - dragState.startY) + 'px)';
       }
     });
-  });
-  function endDrag() {
+  }
+  function dragEnd() {
     if (!dragState) return;
     var card = dragState.card;
     card.classList.remove('dragging');
@@ -1950,7 +1950,8 @@
         function (el) { return el.dataset.machineCard; });
       var byId = {};
       state.machines.forEach(function (m) { byId[m.id] = m; });
-      var reordered = order.map(function (id) { return byId[id]; }).filter(Boolean);
+      var reordered = order.map(function (id) { return byId[id]; })
+        .filter(Boolean);
       state.machines.forEach(function (m) {
         if (order.indexOf(m.id) === -1) reordered.push(m);
       });
@@ -1961,8 +1962,34 @@
     }
     dragState = null;
   }
-  document.addEventListener('pointerup', endDrag);
-  document.addEventListener('pointercancel', endDrag);
+  document.addEventListener('touchstart', function (e) {
+    var handle = e.target.closest ? e.target.closest('[data-drag-machine]') : null;
+    if (!handle) return;
+    if (dragStart(handle, e.touches[0].clientY)) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    if (!dragState) return;
+    e.preventDefault();
+    dragMove(e.touches[0].clientY);
+  }, { passive: false });
+  document.addEventListener('touchend', dragEnd);
+  document.addEventListener('touchcancel', dragEnd);
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return;
+    var handle = e.target.closest ? e.target.closest('[data-drag-machine]') : null;
+    if (!handle) return;
+    if (dragStart(handle, e.clientY)) e.preventDefault();
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch' || !dragState) return;
+    dragMove(e.clientY);
+  });
+  document.addEventListener('pointerup', function (e) {
+    if (e.pointerType !== 'touch') dragEnd();
+  });
+  document.addEventListener('pointercancel', function (e) {
+    if (e.pointerType !== 'touch') dragEnd();
+  });
 
   /* Keep every screen fully English: translate any new DOM nodes
      (direct re-renders, modals, toasts) whenever English is on. */
