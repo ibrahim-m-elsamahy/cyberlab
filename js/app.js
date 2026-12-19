@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.5.1 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.6.0 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -192,7 +192,7 @@
     if (!raw || typeof raw !== 'object') return s;
     s.profile = Object.assign(s.profile, raw.profile || {});
     s.settings = Object.assign(s.settings, raw.settings || {});
-    if (['emerald', 'violet', 'ocean', 'sunset'].indexOf(s.settings.theme) === -1) s.settings.theme = 'emerald';
+    if (['emerald', 'violet', 'ocean', 'sunset', 'neon', 'magenta', 'gold', 'light'].indexOf(s.settings.theme) === -1) s.settings.theme = 'emerald';
     if (['low', 'balanced', 'high'].indexOf(s.settings.graphics) === -1) s.settings.graphics = 'balanced';
     s.settings.link = Object.assign(
       { host: '', token: '', target: '192.168.56.101', profile: 'full' },
@@ -436,7 +436,9 @@
   /* ---------- theme / graphics (manual only, never Auto) ---------- */
   var THEMES = [
     { id: 'emerald', label: 'زمردي' }, { id: 'violet', label: 'بنفسجي' },
-    { id: 'ocean', label: 'محيط' }, { id: 'sunset', label: 'غروب' }
+    { id: 'ocean', label: 'محيط' }, { id: 'sunset', label: 'غروب' },
+    { id: 'neon', label: 'نيون ليلي' }, { id: 'magenta', label: 'ماجنتا' },
+    { id: 'gold', label: 'ذهبي' }, { id: 'light', label: 'فاتح' }
   ];
   function applyScene() {
     document.body.dataset.theme = state.settings.theme;
@@ -536,7 +538,9 @@
     'اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.':
       'Choose the interface language. Educational machine content is in Arabic.',
     'المظهر': 'Appearance', 'اللون': 'Theme', 'الجرافيك': 'Graphics',
-    'زمردي': 'Emerald', 'بنفسجي': 'Violet', 'محيط': 'Ocean', 'غروب': 'Sunset',
+    'زمردي': 'Emerald', 'بنفسجي': 'Violet', 'محيط': 'Ocean', 'غروب': 'Sunset', 'نيون ليلي': 'Neon Night', 'ماجنتا': 'Magenta',
+    'ذهبي': 'Golden', 'فاتح': 'Light', 'القائمة': 'Menu',
+    'اقفل القائمة': 'Close menu', 'إنجازاتي': 'Achievements',
     'خفيف': 'Low', 'متوازن': 'Balanced', 'عالي': 'High',
     'حركات وجزئيات أقل عشان الأجهزة الضعيفة ما تسخنش.':
       'Fewer particles and motion so weak devices stay cool.',
@@ -631,20 +635,34 @@
 
   function renderNav() {
     var active = ui.view === 'machine' ? 'machines' : ui.view;
-    $('bottomNav').innerHTML = VIEWS.map(function (v) {
-      return '<button type="button" data-action="nav" data-view="' + v.id + '"' +
-        (active === v.id ? ' class="active"' : '') + ' aria-label="' + esc(v.label) + '">' +
-        '<span class="nav-icon" aria-hidden="true">' + v.icon + '</span>' + esc(v.label) + '</button>';
+    $('drawerNav').innerHTML = VIEWS.map(function (v) {
+      return '<button type="button" class="drawer-item' +
+        (active === v.id ? ' active' : '') + '" data-action="nav" data-view="' + v.id +
+        '" aria-label="' + esc(v.label) + '">' +
+        '<span class="drawer-icon" aria-hidden="true">' + v.icon + '</span>' +
+        '<span class="drawer-label">' + esc(v.label) + '</span>' +
+        '<span class="drawer-sub">' + esc(v.sub) + '</span></button>';
     }).join('');
+    var dn = $('drawerName');
+    if (dn) dn.textContent = state.profile.name || 'إبراهيم';
   }
+  function setDrawer(open) {
+    $('drawer').classList.toggle('open', open);
+    $('drawer').setAttribute('aria-hidden', open ? 'false' : 'true');
+    $('drawerScrim').classList.toggle('hidden', !open);
+    $('menuBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('drawer-open', open);
+  }
+  function drawerIsOpen() { return $('drawer').classList.contains('open'); }
   function go(view) {
     ui.view = view;
-    ['dashboard', 'machines', 'machine', 'scan', 'commands', 'vault', 'settings']
+    ['dashboard', 'machines', 'machine', 'scan', 'commands', 'vault', 'achievements', 'settings']
       .forEach(function (id) { $('view-' + id).classList.toggle('hidden', id !== view); });
     var meta = VIEWS.find(function (v) { return v.id === view; }) ||
       { label: 'الماشين', sub: 'الخدمات وخطوات الهجوم والتقرير' };
     $('viewTitle').textContent = meta.label;
     $('viewSub').textContent = meta.sub;
+    setDrawer(false);
     renderNav();
     renderView();
     window.scrollTo({ top: 0 });
@@ -655,7 +673,8 @@
     touchStart = { x: t.clientX, y: t.clientY, target: e.target };
   }, { passive: true });
   document.addEventListener('touchend', function (e) {
-    if (!touchStart || !$('modalBackdrop').classList.contains('hidden')) return;
+    if (!touchStart || drawerIsOpen() || touchStart.x < 28 ||
+        !$('modalBackdrop').classList.contains('hidden')) return;
     var t = e.changedTouches[0];
     var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
     var el = touchStart.target;
@@ -1974,7 +1993,8 @@
         break;
       case 'theme':
         state.settings.theme = btn.dataset.theme;
-        save(); applyScene(); renderSettings();
+        save(); applyScene(); renderSettings(); renderNav();
+        translateDom(document.body);
         break;
       case 'graphics':
         state.settings.graphics = btn.dataset.graphics;
@@ -2022,6 +2042,7 @@
   $('quickAddTop').addEventListener('click', function () { openMachineModal(null); });
 
   window.__clBack = function () {
+    if (drawerIsOpen()) { setDrawer(false); return true; }
     if (!$('modalBackdrop').classList.contains('hidden')) { closeModal(); return true; }
     if (ui.view === 'machine') { go('machines'); return true; }
     if (ui.view !== 'dashboard') { go('dashboard'); return true; }
@@ -2128,6 +2149,31 @@
     try { translateDom(document.body); } finally { translating = false; }
   });
   i18nObserver.observe(document.body, { childList: true, subtree: true });
+
+  /* ---------- side drawer: hamburger + edge swipe (touch) ---------- */
+  $('menuBtn').onclick = function () { setDrawer(!drawerIsOpen()); };
+  $('drawerClose').onclick = function () { setDrawer(false); };
+  $('drawerScrim').onclick = function () { setDrawer(false); };
+  var edgeTouch = null;
+  document.addEventListener('touchstart', function (e) {
+    var t = e.changedTouches[0];
+    var fromEdge = t.clientX < 28 && !drawerIsOpen() &&
+      $('modalBackdrop').classList.contains('hidden');
+    var onDrawer = drawerIsOpen() && e.target.closest &&
+      e.target.closest('#drawer');
+    edgeTouch = (fromEdge || onDrawer)
+      ? { x: t.clientX, y: t.clientY, open: drawerIsOpen() } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!edgeTouch) return;
+    var t = e.changedTouches[0];
+    var dx = t.clientX - edgeTouch.x, dy = t.clientY - edgeTouch.y;
+    var wasOpen = edgeTouch.open;
+    edgeTouch = null;
+    if (Math.abs(dy) > 64) return;
+    if (!wasOpen && dx > 56) setDrawer(true);
+    else if (wasOpen && dx < -56) setDrawer(false);
+  }, { passive: true });
 
   applyScene();
   go('dashboard');
