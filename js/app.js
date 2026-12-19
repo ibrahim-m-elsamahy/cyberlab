@@ -635,6 +635,11 @@
       'This is my corner in the app. Talk to me in chat, tell me what to add, and it will arrive here as an automatic update.',
     'نسخة الواجهة': 'Interface version',
     'شيّك على تحديثات رفاعي': 'Check for Refaey updates',
+    'محتاج مساعدة؟ كلمني واتساب': 'Need help? Message me on WhatsApp',
+    'ابعتلي إيميل': 'Send me an email',
+    'تواصل مع إبراهيم': 'Contact Ibrahim',
+    'لو محتاج مساعدة في CyberLab أو عندك اقتراح، كلمني واتساب أو ابعتلي إيميل.':
+      'If you need help with CyberLab or have a suggestion, message me on WhatsApp or send me an email.',
     'اللغة': 'Language', 'العربية': 'Arabic', 'English': 'English',
     'اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.':
       'Choose the interface language. Educational machine content is in Arabic.',
@@ -726,6 +731,43 @@
     document.documentElement.lang = lang === 'en' ? 'en' : 'ar';
     document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
   }
+  /* Public contact links Ibrahim asked to show in the app. */
+  function contactButtonsHtml(extraClass) {
+    var en = currentLang() === 'en';
+    var waText = en
+      ? 'Hi Ibrahim, I am using CyberLab and I need help with:'
+      : 'أهلًا إبراهيم، أنا بستخدم CyberLab ومحتاج مساعدة في:';
+    var mailSubject = en ? 'CyberLab — I need help' : 'CyberLab — محتاج مساعدة';
+    var mailBody = en
+      ? 'Hi Ibrahim,\n\nI am using CyberLab and I need help with:\n'
+      : 'أهلًا إبراهيم،\n\nأنا بستخدم CyberLab ومحتاج مساعدة في:\n';
+    var waHref = 'https://wa.me/201080252981?text=' +
+      encodeURIComponent(waText);
+    var mailHref = 'mailto:ibrahimelsamahy55@gmail.com?subject=' +
+      encodeURIComponent(mailSubject) + '&body=' +
+      encodeURIComponent(mailBody);
+    var waIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path d="M12 3.2a8.6 8.6 0 0 0-7.4 13L3.4 20.8l4.7-1.2A8.6 8.6 0 1 0 12 3.2Z" ' +
+      'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<path d="M8.7 7.5c.2-.5.6-.7 1-.5l.9.4c.4.2.6.6.5 1l-.3 1.1c-.1.3 0 .7.2 1 ' +
+      'a7.2 7.2 0 0 0 2.9 2.9c.3.2.7.3 1 .2l1.1-.3c.4-.1.8.1 1 .5l.4.9c.2.4 0 .8-.5 1-2.8 1.2-7.9-2.6-8.6-6.2-.1-.7 0-1.4.4-2Z" ' +
+      'fill="currentColor"/></svg>';
+    var mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.8"/>' +
+      '<path d="m4.5 7.5 7.5 5.6 7.5-5.6" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<div class="contact-actions ' + (extraClass || '') + '">' +
+      '<a class="contact-btn contact-whatsapp" href="' + waHref +
+        '" target="_blank" rel="noopener noreferrer" ' +
+        'aria-label="محتاج مساعدة؟ كلمني واتساب">' +
+        '<span class="contact-icon">' + waIcon + '</span>' +
+        '<span>محتاج مساعدة؟ كلمني واتساب</span></a>' +
+      '<a class="contact-btn contact-email" href="' + mailHref +
+        '" target="_blank" rel="noopener noreferrer" aria-label="ابعتلي إيميل">' +
+        '<span class="contact-icon">' + mailIcon + '</span>' +
+        '<span>ابعتلي إيميل</span></a></div>';
+  }
   function translateDom(root) {
     if (currentLang() !== 'en' || !root) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -759,6 +801,8 @@
     }).join('');
     var dn = $('drawerName');
     if (dn) dn.textContent = state.profile.name || 'إبراهيم';
+    var dc = $('drawerContact');
+    if (dc) dc.innerHTML = contactButtonsHtml('contact-actions-drawer');
   }
   /* Drawer state: progress 0 (closed) .. 1 (open) so a drag can move it
      with the finger and settle smoothly on release. */
@@ -1697,6 +1741,10 @@
         '<button type="button" class="btn btn-primary" data-action="check-updates" ' +
           'style="margin-top:10px">شيّك على تحديثات رفاعي</button>' +
       '</div></div>' +
+      '<div class="card glass contact-card"><h3>تواصل مع إبراهيم</h3>' +
+        '<p class="muted">لو محتاج مساعدة في CyberLab أو عندك اقتراح، كلمني واتساب أو ابعتلي إيميل.</p>' +
+        contactButtonsHtml('contact-actions-settings') +
+      '</div>' +
       '<div class="card glass"><h3>🌐 اللغة</h3>' +
         '<p class="muted">اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.</p>' +
         '<div class="task-actions">' +
