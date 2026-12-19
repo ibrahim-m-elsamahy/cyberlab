@@ -436,6 +436,12 @@ body[data-graphics="low"] .view>*{animation-duration:.18s;animation-delay:0s!imp
   border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
 .section-head span:first-child{flex:1}
 .section-arrow{font-size:1.1rem;color:var(--accent)}
+.attack-category{display:flex;align-items:center;gap:10px;
+  margin:26px 0 2px;padding:10px 14px;border-radius:14px;
+  font-size:1.12rem;font-weight:900;color:var(--accent);
+  border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);
+  background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.attack-category span:first-child{flex:1}
 .guide-lesson{margin-top:16px;padding:16px;border-radius:16px;
   background:rgba(255,255,255,.05);
   border:1px solid rgba(255,255,255,.10)}

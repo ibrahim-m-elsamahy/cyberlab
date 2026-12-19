@@ -109,7 +109,7 @@ function flat(sections) {
 test('v2.9 every machine gained organized commands', () => {
   assert.equal(flat(L.PLAYBOOKS).length, 72);
   assert.equal(flat(L.LINUX_PLAYBOOKS).length, 203);
-  assert.equal(flat(L.FAMOUS_ATTACKS).length, 93);
+  assert.equal(flat(L.FAMOUS_ATTACKS).length, 168);
   assert.equal(flat(L.DEFENSE_PLAYBOOKS).length, 68);
   assert.equal(flat(L.CCNA_PLAYBOOKS).length, 74);
   assert.equal(flat(L.MSF_PLAYBOOKS).length, 87);
@@ -168,4 +168,62 @@ test('v2.9 new Arabic strings all have English translations', () => {
       assert.ok(dict[c.desc], 'missing EN desc: ' + c.desc);
     }
   });
+});
+
+/* ---------- v2.10.0 famous attacks grouped by type + 16 more ---------- */
+test('v2.10 famous attacks: 34 attacks in 6 categories, canonical order', () => {
+  const titles = L.FAMOUS_ATTACKS.map(s => s.title);
+  assert.equal(titles.length, 35); /* intro + 34 attacks */
+  assert.equal(titles[0], '📘 قبل ما تبدأ');
+  assert.equal(new Set(titles).size, titles.length, 'no duplicate sections');
+  assert.deepEqual(L.FAMOUS_CATEGORIES.map(c => c.attacks.length),
+    [9, 7, 5, 4, 7, 2]);
+  const categorized = L.FAMOUS_CATEGORIES.flatMap(c => c.attacks);
+  assert.equal(categorized.length, 34);
+  assert.deepEqual(titles.slice(1), categorized,
+    'sections ordered intro, then category by category');
+  categorized.forEach(t => assert.ok(L.famousCategoryOf(t), 'category for ' + t));
+  assert.equal(L.famousCategoryOf('📘 قبل ما تبدأ'), null);
+  const newAttacks = ['🚨 XSS — حقن سكربت في المتصفح',
+    '🏛️ Apache Struts وحادثة Equifax (2017)',
+    '☁️ SSRF وحادثة Capital One (2019)',
+    '📧 ProxyLogon — اختراق Exchange (2021)',
+    '📁 MOVEit — سرقة ملفات بالجملة (2023)',
+    '🔵 BlueKeep — ثغرة RDP (2019)',
+    '📡 LLMNR Poisoning بـResponder',
+    '📶 Evil Twin وKRACK — هجمات الواي فاي',
+    '🎟️ Kerberoasting — سرقة تذاكر Kerberos',
+    '👻 Pass-the-Hash — الدخول بالهاش',
+    '🧦 Credential Stuffing — إعادة استخدام المسرب',
+    '🖨️ PrintNightmare — ثغرة الطباعة (2021)',
+    '🪱 Morris Worm — أول دودة (1988)',
+    '🦠 NotPetya — التدمير المتنكر (2017)',
+    '🧩 XZ Utils Backdoor (2024)',
+    '📱 SIM Swap — سرقة رقم الموبايل'];
+  assert.equal(newAttacks.length, 16);
+  const ar = /[\u0600-\u06FF]/;
+  newAttacks.forEach(t => {
+    const sec = L.FAMOUS_ATTACKS.find(s => s.title === t);
+    assert.ok(sec, 'new attack present: ' + t);
+    assert.ok(sec.steps.length >= 3, t + ' has story/commands/defense steps');
+    assert.ok(sec.steps.some(st => st[1]), t + ' has a copyable command');
+    assert.ok(L.EXTRA_I18N[t] && !ar.test(L.EXTRA_I18N[t]),
+      'english title for ' + t);
+    sec.steps.forEach(st => {
+      [st[0], st[2]].forEach(txt => {
+        if (txt && ar.test(txt)) {
+          assert.ok(L.EXTRA_I18N[txt], 'missing EN for: ' + txt);
+          assert.ok(!ar.test(L.EXTRA_I18N[txt]), 'arabic in EN for: ' + txt);
+        }
+      });
+    });
+  });
+  L.FAMOUS_CATEGORIES.forEach(c => {
+    assert.ok(L.EXTRA_I18N[c.title] && !ar.test(L.EXTRA_I18N[c.title]),
+      'english category: ' + c.title);
+  });
+  const cmds = flat(L.FAMOUS_ATTACKS).map(s => s.cmd).join('\n');
+  assert.match(cmds, /hashcat -m 13100/);
+  assert.match(cmds, /responder -I eth0/);
+  assert.match(cmds, /xz --version/);
 });

@@ -1277,6 +1277,304 @@
     ['🎣 التصيد والهندسة الاجتماعية', 'سجلات حماية دومين', 'dig TXT example.com', 'سجلات SPF وDMARC بتقول مين يقدر يبعت باسم الدومين', 'Domain protection records', 'SPF and DMARC records say who may send as the domain']
   ], 'الدفاع');
 
+  /* ---------- v2.10.0: famous attacks grouped by type + 16 more ----------
+     Categories only group the existing attack sections in the display;
+     attack titles stay unchanged so saved progress/notes keep matching.
+     New attacks carry their English next to the Arabic, like v2.9 rows.
+     Every command is for the user's own lab / authorized platforms. */
+  var FAMOUS_CATEGORIES = [
+    { title: '🌐 هجمات ويب', en: '🌐 Web attacks', attacks: [
+      '💉 SQL Injection — حقن قواعد البيانات',
+      '🚨 XSS — حقن سكربت في المتصفح',
+      '☕ Log4Shell (2021)',
+      '🏛️ Apache Struts وحادثة Equifax (2017)',
+      '☁️ SSRF وحادثة Capital One (2019)',
+      '📤 رفع Webshell',
+      '🗂️ Directory Traversal وLFI',
+      '📧 ProxyLogon — اختراق Exchange (2021)',
+      '📁 MOVEit — سرقة ملفات بالجملة (2023)'
+    ]},
+    { title: '🕸️ هجمات شبكات', en: '🕸️ Network attacks', attacks: [
+      '🪟 EternalBlue وWannaCry (2017)',
+      '🔵 BlueKeep — ثغرة RDP (2019)',
+      '💔 Heartbleed (2014)',
+      '🎭 MITM — الرجل في المنتصف',
+      '📡 LLMNR Poisoning بـResponder',
+      '📶 Evil Twin وKRACK — هجمات الواي فاي',
+      '🌊 SYN Flood — إغراق الخدمة'
+    ]},
+    { title: '🔑 كلمات مرور وهوية', en: '🔑 Passwords and identity', attacks: [
+      '🔨 Brute Force — تخمين كلمات المرور',
+      '🔓 كسر الهاشات بـJohn',
+      '🎟️ Kerberoasting — سرقة تذاكر Kerberos',
+      '👻 Pass-the-Hash — الدخول بالهاش',
+      '🧦 Credential Stuffing — إعادة استخدام المسرب'
+    ]},
+    { title: '💻 نظام وصلاحيات', en: '💻 System and privileges', attacks: [
+      '🐚 Shellshock (2014)',
+      '🐄 Dirty COW — رفع الصلاحيات (2016)',
+      '🖨️ PrintNightmare — ثغرة الطباعة (2021)',
+      '🕸️ Reverse Shell — الشل العكسي'
+    ]},
+    { title: '🦠 مالوير ورانسوموير وسلسلة إمداد', en: '🦠 Malware, ransomware and supply chain', attacks: [
+      '🪱 Morris Worm — أول دودة (1988)',
+      '🐛 vsftpd Backdoor — الباب الخلفي (2011)',
+      '🏭 Stuxnet (2010)',
+      '🦠 NotPetya — التدمير المتنكر (2017)',
+      '☀️ SolarWinds (2020)',
+      '⛽ Colonial Pipeline (2021)',
+      '🧩 XZ Utils Backdoor (2024)'
+    ]},
+    { title: '🎭 هندسة اجتماعية', en: '🎭 Social engineering', attacks: [
+      '🎣 التصيد والهندسة الاجتماعية',
+      '📱 SIM Swap — سرقة رقم الموبايل'
+    ]}
+  ];
+  FAMOUS_CATEGORIES.forEach(function (c) { registerExtra(c.title, '', c.en, ''); });
+  function famousCategoryOf(attackTitle) {
+    for (var i = 0; i < FAMOUS_CATEGORIES.length; i++) {
+      if (FAMOUS_CATEGORIES[i].attacks.indexOf(attackTitle) !== -1) {
+        return FAMOUS_CATEGORIES[i];
+      }
+    }
+    return null;
+  }
+
+  /* [titleAr, titleEn, [[stepAr, cmd, expectAr, stepEn, expectEn], ...]] */
+  var NEW_FAMOUS_ATTACKS = [
+    ['🚨 XSS — حقن سكربت في المتصفح', '🚨 XSS — script injection in the browser', [
+      ['القصة', '', 'سكربت خبيث بيتحقن في صفحة موثوقة فيتنفذ في متصفح الزائر. في 2018 سكربت Magecart على موقع British Airways سرق بيانات دفع مئات آلاف العملاء وهي بتتكتب.',
+        'The story', 'A malicious script is injected into a trusted page and runs in the visitor browser. In 2018 a Magecart script on the British Airways site stole payment data from hundreds of thousands of customers as they typed it.'],
+      ['تجربة انعكاسية في اللاب', "<script>alert('XSS')</script>",
+        'حطها في خانة بحث تطبيق لاب زي DVWA أو Juice Shop؛ لو ظهرت نافذة تنبيه يبقى مدخلك بيتنفذ ككود',
+        'Reflected test in the lab', 'Put it in a lab app search box like DVWA or Juice Shop; an alert popup means your input executes as code'],
+      ['فحص هيدرز الحماية', 'curl -I http://{IP}',
+        'دور على Content-Security-Policy؛ غيابها بيخلي XSS أخطر بكتير',
+        'Check protection headers', 'Look for Content-Security-Policy; missing it makes XSS far more dangerous'],
+      ['علامة النجاح', '', 'السكربت بيشتغل بصلاحيات الموقع نفسه في متصفح الضحية، فيقدر يسرق الجلسة أو يعدل الصفحة',
+        'Sign of success', 'The script runs with the site privileges in the victim browser, so it can steal the session or change the page'],
+      ['الدفاع', '', 'نضّف واهرب كل مدخل قبل عرضه في الصفحة، وفعّل CSP، وخلي كوكيز الجلسة HttpOnly',
+        'Defense', 'Escape every input before showing it in the page, enable CSP, and make session cookies HttpOnly']
+    ]],
+    ['🏛️ Apache Struts وحادثة Equifax (2017)', '🏛️ Apache Struts and the Equifax breach (2017)', [
+      ['القصة', '', 'ثغرة في مكتبة Apache Struts اتصلحت واتعلن عنها، بس Equifax ما حدثتش في الوقت المناسب، فاتسربت بيانات حوالي 147 مليون شخص.',
+        'The story', 'A flaw in the Apache Struts library was patched and announced, but Equifax did not update in time, and data of about 147 million people leaked.'],
+      ['فحص سيرفر ويب اللاب', 'nmap -sV -p 80,8080 {IP}',
+        'اعرف السيرفر والتقنيات الشغالة قبل أي حاجة',
+        'Scan the lab web server', 'Know the server and technologies running before anything else'],
+      ['دور على Struts عندك', 'find / -name "struts2-core*.jar" 2>/dev/null',
+        'جرد المكتبات على جهازك، لأن اللي ما تعرفوش ما تقدرش تحدثه',
+        'Find Struts on your machine', 'Inventory the libraries on your system, because what you do not know you cannot update'],
+      ['علامة النجاح', '', 'طلب مصمم بشكل معين كان بينفذ أوامر على السيرفر من غير أي دخول',
+        'Sign of success', 'A specially crafted request executed commands on the server with no login at all'],
+      ['الدفاع', '', 'حدّث المكتبات بسرعة لما يطلع تصحيح أمني، وخلي عندك جرد دائم بكل مكتبة وإصدارها',
+        'Defense', 'Update libraries fast when a security patch lands, and keep a permanent inventory of every library and version']
+    ]],
+    ['☁️ SSRF وحادثة Capital One (2019)', '☁️ SSRF and the Capital One breach (2019)', [
+      ['القصة', '', 'مهاجمة استغلت SSRF في تطبيق ويب ووصلت لخدمة ميتاداتا السحابة، فاتسربت بيانات حوالي 100 مليون عميل بنك.',
+        'The story', 'An attacker abused SSRF in a web app to reach the cloud metadata service, leaking data of about 100 million bank customers.'],
+      ['فكرة الهجوم', '', 'السيرفر نفسه بيطلب رابط المهاجم بيختاره، فيوصل لأماكن داخلية المتصفح ما يقدرش يوصلها',
+        'The idea', 'The server itself requests a URL the attacker chooses, reaching internal places the browser cannot'],
+      ['تجربة على تطبيق لاب', 'curl "http://{IP}/fetch?url=http://127.0.0.1/admin"',
+        'على تطبيق لاب ضعيف بس؛ لو رجع محتوى داخلي يبقى SSRF شغال',
+        'Test on a lab app', 'On a vulnerable lab app only; internal content coming back means SSRF works'],
+      ['افحص ميتاداتا سيرفرك', 'curl http://169.254.169.254/latest/meta-data/',
+        'على سيرفر سحابة بتاعك انت بس، عشان تعرف إيه المكشوف منه',
+        'Check your server metadata', 'On your own cloud server only, to learn what it exposes'],
+      ['الدفاع', '', 'قائمة بيضاء بالروابط المسموحة للسيرفر يطلبها، وامنع العناوين الداخلية، وفعّل IMDSv2 بتوكن',
+        'Defense', 'Allowlist the URLs the server may fetch, block internal addresses, and enable IMDSv2 with tokens']
+    ]],
+    ['📧 ProxyLogon — اختراق Exchange (2021)', '📧 ProxyLogon — the Exchange hack (2021)', [
+      ['القصة', '', 'سلسلة ثغرات في Microsoft Exchange خلت مهاجمين يدخلوا سيرفرات إيميل شركات وحكومات من غير باسورد ويزرعوا Webshell، واتضربت عشرات آلاف المنظمات.',
+        'The story', 'A chain of Microsoft Exchange flaws let attackers into company and government mail servers with no password and plant webshells, hitting tens of thousands of organizations.'],
+      ['فحص سيرفر اللاب', 'nmap -p 80,443 {IP}',
+        'على سيرفر لاب بتاعك بس، اعرف إيه المعروض بره',
+        'Scan the lab server', 'On your own lab server only, learn what is exposed'],
+      ['ابحث عن الموديول', 'search proxylogon',
+        'في Metasploit، وللتعلم على لاب Exchange مصاب بس',
+        'Search for the module', 'In Metasploit, for learning on a vulnerable Exchange lab only'],
+      ['علامة النجاح', '', 'دخول بصلاحيات عالية وزرع ملف على السيرفر من غير أي بيانات دخول',
+        'Sign of success', 'High-privilege access and a planted file on the server with no credentials at all'],
+      ['الدفاع', '', 'حدّث Exchange فورًا، وما تعرضش لوحة إدارته على النت، وراقب أي ملفات Webshell جديدة',
+        'Defense', 'Patch Exchange immediately, never expose its admin panel to the internet, and watch for new webshell files']
+    ]],
+    ['📁 MOVEit — سرقة ملفات بالجملة (2023)', '📁 MOVEit — mass file theft (2023)', [
+      ['القصة', '', 'ثغرة حقن SQL في أداة نقل ملفات مشهورة اسمها MOVEit استغلتها عصابة Clop كـZero-Day وسرقت ملفات آلاف المنظمات دفعة واحدة.',
+        'The story', 'A SQL injection flaw in the popular MOVEit file-transfer tool was exploited by the Clop gang as a zero-day to steal files from thousands of organizations at once.'],
+      ['فحص خدمة نقل الملفات', 'nmap -sV -p 443 {IP}',
+        'على سيرفر لاب بتاعك بس، اعرف الخدمة وإصدارها',
+        'Scan the file-transfer service', 'On your own lab server only, learn the service and its version'],
+      ['الدرس', '', 'أداة واحدة مشهورة عند الكل هدف واحد بيفتح آلاف الضحايا مرة واحدة',
+        'The lesson', 'One popular tool used by everyone is a single target that opens thousands of victims at once'],
+      ['الدفاع', '', 'حدّث أدوات نقل الملفات فورًا، وقلل البيانات المتخزنة فيها، وراقب تسجيلات الدخول الغريبة',
+        'Defense', 'Patch file-transfer tools immediately, store less data in them, and watch for strange logins']
+    ]],
+    ['🔵 BlueKeep — ثغرة RDP (2019)', '🔵 BlueKeep — the RDP flaw (2019)', [
+      ['القصة', '', 'ثغرة في خدمة سطح المكتب البعيد RDP على ويندوز قديم، قابلة للانتشار زي الدودة من غير تفاعل مستخدم، والعالم خاف من WannaCry تانية.',
+        'The story', 'A flaw in Remote Desktop on old Windows, wormable with no user interaction, and the world feared another WannaCry.'],
+      ['فحص بورت RDP', 'nmap -p 3389 {IP}',
+        'RDP مفتوح على النت دعوة مفتوحة للهجوم',
+        'Scan the RDP port', 'RDP open to the internet is an open invitation to attack'],
+      ['كشف الثغرة في اللاب', 'use auxiliary/scanner/rdp/cve_2019_0708_bluekeep',
+        'وبعدين set RHOSTS {IP} ثم run، على ماشين ويندوز لاب بس',
+        'Detect the flaw in the lab', 'Then set RHOSTS {IP} and run, on a Windows lab machine only'],
+      ['علامة النجاح', '', 'تنفيذ كود على الجهاز من غير يوزر ولا باسورد ولا ما حد يلمس حاجة',
+        'Sign of success', 'Code execution on the machine with no username, password, or anyone touching anything'],
+      ['الدفاع', '', 'حدّث ويندوز، وفعّل NLA، وما تعرضش RDP على النت أبدًا واستخدم VPN',
+        'Defense', 'Update Windows, enable NLA, never expose RDP to the internet, and use a VPN']
+    ]],
+    ['📡 LLMNR Poisoning بـResponder', '📡 LLMNR poisoning with Responder', [
+      ['القصة', '', 'على شبكات ويندوز، لما جهاز يغلط في اسم ملف أو سيرفر بيصرخ على الشبكة يسأل مين ده، والمهاجم بيرد أنا ويجمع هاشات كلمات مرور.',
+        'The story', 'On Windows networks, when a machine mistypes a name it shouts on the network asking who that is, and the attacker answers "me" and collects password hashes.'],
+      ['تشغيل Responder في اللاب', 'sudo responder -I eth0',
+        'على شبكة لابك انت بس؛ هيجمع هاشات الأجهزة اللي بتسأل عن أسماء غلط',
+        'Run Responder in the lab', 'On your own lab network only; it collects hashes from machines asking for wrong names'],
+      ['كسر هاش متجمع', 'hashcat -m 5600 hash.txt passwords.txt',
+        'الوضع 5600 لهاشات NetNTLMv2 اللي Responder بيجمعها',
+        'Crack a collected hash', 'Mode 5600 is for the NetNTLMv2 hashes Responder collects'],
+      ['علامة النجاح', '', 'هاش كلمة مرور يوزر حقيقي يظهر عندك من غير ما تخترق جهازه أصلًا',
+        'Sign of success', 'A real user password hash appears for you without hacking their machine at all'],
+      ['الدفاع', '', 'اقفل LLMNR وNBT-NS في الشبكة، وفعّل توقيع SMB، وكلمات مرور طويلة ما بتتكسرش',
+        'Defense', 'Disable LLMNR and NBT-NS on the network, enable SMB signing, and use long passwords that do not crack']
+    ]],
+    ['📶 Evil Twin وKRACK — هجمات الواي فاي', '📶 Evil Twin and KRACK — Wi-Fi attacks', [
+      ['القصة', '', 'KRACK في 2017 كسرت تشفير WPA2 على أجهزة كتير، وEvil Twin أبسط وأخطر عمليًا: شبكة مزيفة بنفس اسم الحقيقية بتجمع باسوردات الناس.',
+        'The story', 'KRACK in 2017 broke WPA2 encryption on many devices, and Evil Twin is simpler and more practical: a fake network with the real name collects people passwords.'],
+      ['شوف الشبكات حواليك', 'sudo iwlist wlan0 scan | grep ESSID',
+        'على جهازك؛ شبكتين بنفس الاسم بالظبط علامة خطر',
+        'See networks around you', 'On your machine; two networks with the exact same name is a danger sign'],
+      ['اعرف مين على شبكتك', 'nmap -sn 192.168.1.0/24',
+        'على شبكتك انت بس، أجهزة غريبة يعني حد داخل معاك',
+        'Know who is on your network', 'On your own network only; strange devices mean someone is in with you'],
+      ['علامة النجاح', '', 'أجهزة بتتصل بالشبكة المزيفة وترافيكها بيعدي على المهاجم',
+        'Sign of success', 'Devices connect to the fake network and their traffic passes through the attacker'],
+      ['الدفاع', '', 'حدّث أجهزتك، واستخدم WPA3، وما تدخلش باسوردك في صفحة دخول واي فاي غريبة',
+        'Defense', 'Update your devices, use WPA3, and never type your password into a strange Wi-Fi login page']
+    ]],
+    ['🎟️ Kerberoasting — سرقة تذاكر Kerberos', '🎟️ Kerberoasting — stealing Kerberos tickets', [
+      ['القصة', '', 'في Active Directory أي يوزر عادي يقدر يطلب تذكرة خدمة مشفرة بكلمة مرور حساب الخدمة ويكسرها أوفلاين، وحسابات خدمة بباسوردات ضعيفة وقعت شركات كاملة.',
+        'The story', 'In Active Directory any normal user can request a service ticket encrypted with the service account password and crack it offline; weak service passwords have dropped whole companies.'],
+      ['طلب تذاكر الخدمات في اللاب', 'impacket-GetUserSPNs lab.local/user:pass -dc-ip {IP} -request',
+        'على دومين لاب بتاعك انت بس',
+        'Request service tickets in the lab', 'On your own lab domain only'],
+      ['كسر التذكرة', 'hashcat -m 13100 ticket.txt passwords.txt',
+        'الوضع 13100 لتذاكر Kerberos من نوع TGS',
+        'Crack the ticket', 'Mode 13100 is for Kerberos TGS tickets'],
+      ['علامة النجاح', '', 'كلمة مرور حساب خدمة بصلاحيات عالية تتكسر من غير ما حد يحس',
+        'Sign of success', 'A high-privilege service account password cracks with nobody noticing'],
+      ['الدفاع', '', 'كلمات مرور حسابات خدمة طويلة جدًا وعشوائية أو gMSA، وراقب طلبات التذاكر الشاذة',
+        'Defense', 'Very long random service passwords or gMSA accounts, and watch for abnormal ticket requests']
+    ]],
+    ['👻 Pass-the-Hash — الدخول بالهاش', '👻 Pass-the-Hash — logging in with the hash', [
+      ['القصة', '', 'ويندوز بيقبل الهاش نفسه كإثبات هوية في بروتوكولات قديمة، فالمهاجم مش محتاج يعرف كلمة المرور أصلًا؛ هاش مسروق يساوي دخول.',
+        'The story', 'Windows accepts the hash itself as proof of identity in legacy protocols, so the attacker never needs the password; a stolen hash equals a login.'],
+      ['الدخول بالهاش في اللاب', 'impacket-psexec -hashes :HASH administrator@{IP}',
+        'على ماشين ويندوز لاب بس، وحط الهاش اللي جبته من لابك مكان HASH',
+        'Log in with the hash in the lab', 'On a Windows lab machine only, putting the hash from your lab in place of HASH'],
+      ['علامة النجاح', '', 'جلسة أدمن على جهاز تاني من غير ما تعرف كلمة مرور صاحبه',
+        'Sign of success', 'An admin session on another machine without knowing its owner password'],
+      ['الدفاع', '', 'قلل NTLM على قد ما تقدر، وفعّل LSA Protection، وما تخليش حسابات الأدمن تدخل على أجهزة عادية',
+        'Defense', 'Reduce NTLM as much as possible, enable LSA Protection, and keep admin accounts off ordinary machines']
+    ]],
+    ['🧦 Credential Stuffing — إعادة استخدام المسرب', '🧦 Credential Stuffing — reusing leaked logins', [
+      ['القصة', '', 'بيانات مليارات الحسابات المسربة بتتجرب تلقائيًا على مواقع تانية لأن الناس بتكرر نفس كلمة المرور، وبيها اتاخدت حسابات بنوك ومتاجر كتير.',
+        'The story', 'Billions of leaked accounts are tried automatically on other sites because people reuse the same password, taking over many bank and shop accounts.'],
+      ['الدرس', '', 'كلمة مرورك المسربة من موقع صغير ممكن تفتح إيميلك وبنكك لو مكررها',
+        'The lesson', 'Your password leaked from a small site can open your email and bank if you reuse it'],
+      ['افحص تسريب إيميلك', 'https://haveibeenpwned.com',
+        'خدمة معروفة تقولك بياناتك ظهرت في تسريبات ولا لأ',
+        'Check if your email leaked', 'A well-known service that tells you whether your data appeared in breaches'],
+      ['الدفاع', '', 'كلمة مرور مختلفة لكل موقع بمدير كلمات مرور، وتحقق بخطوتين في كل حتة',
+        'Defense', 'A different password for every site with a password manager, and two-factor everywhere']
+    ]],
+    ['🖨️ PrintNightmare — ثغرة الطباعة (2021)', '🖨️ PrintNightmare — the print flaw (2021)', [
+      ['القصة', '', 'ثغرة في خدمة طباعة ويندوز خلت أي يوزر عادي ينفذ كود كـSYSTEM ويتحكم في سيرفرات ودومينات كاملة.',
+        'The story', 'A flaw in the Windows print service let any normal user run code as SYSTEM and take over servers and whole domains.'],
+      ['فحص بورتات السيرفر', 'nmap -p 445 {IP}',
+        'خدمة الطباعة بتتكلم عن طريق SMB على بورت 445',
+        'Scan the server ports', 'The print service talks over SMB on port 445'],
+      ['ابحث عن الموديول', 'search printnightmare',
+        'في Metasploit، وعلى لاب ويندوز بتاعك بس',
+        'Search for the module', 'In Metasploit, on your own Windows lab only'],
+      ['علامة النجاح', '', 'يوزر عادي يبقى SYSTEM، أعلى صلاحية على السيرفر',
+        'Sign of success', 'A normal user becomes SYSTEM, the highest privilege on the server'],
+      ['الدفاع', '', 'حدّث ويندوز، واقفل خدمة الطباعة على السيرفرات اللي مش محتاجاها، وقيّد تثبيت تعريفات الطابعات',
+        'Defense', 'Update Windows, disable the print service on servers that do not need it, and restrict printer driver installs']
+    ]],
+    ['🪱 Morris Worm — أول دودة (1988)', '🪱 Morris Worm — the first worm (1988)', [
+      ['القصة', '', 'أول دودة نت مشهورة: طالب كتبها عشان يقيس حجم النت، فانتشرت أسرع ما توقع وعطلت حوالي عُشر أجهزة النت وقتها.',
+        'The story', 'The first famous internet worm: a student wrote it to measure the internet, it spread faster than he expected and knocked out about a tenth of the internet at the time.'],
+      ['الدرس', '', 'كود من غير فرامل بينتشر أسرع ما صاحبه يتخيل، حتى من غير نية أذى',
+        'The lesson', 'Code with no brakes spreads faster than its author imagines, even with no intent to harm'],
+      ['اتصالاتك الحالية', 'ss -tan | head',
+        'راقب اتصالات غريبة طالعة من جهازك، أول علامة على انتشار',
+        'Your current connections', 'Watch for strange connections leaving your machine, the first sign of spreading'],
+      ['الدفاع', '', 'حدّث الخدمات، واقفل اللي مش محتاجه، وراقب أي انتشار غير طبيعي على الشبكة',
+        'Defense', 'Update services, close what you do not need, and watch for abnormal spreading on the network']
+    ]],
+    ['🦠 NotPetya — التدمير المتنكر (2017)', '🦠 NotPetya — destruction in disguise (2017)', [
+      ['القصة', '', 'مالوير متنكر في فدية ضرب أوكرانيا وانتشر عالميًا من تحديث برنامج محاسبة مخترق، وخساير شركات عملاقة وصلت لمئات الملايين.',
+        'The story', 'Malware disguised as ransomware hit Ukraine and spread worldwide from a hacked accounting software update, costing giant companies hundreds of millions.'],
+      ['الدرس', '', 'ما كانش هدفه الفدية أصلًا، كان تدمير البيانات نهائيًا من غير رجوع',
+        'The lesson', 'Its goal was never the ransom; it was destroying data permanently with no way back'],
+      ['افحص ملف مشبوه', 'file setup.exe',
+        'اعرف نوع أي ملف قبل ما تشغله، الامتداد ممكن يكذب',
+        'Inspect a suspicious file', 'Know any file type before running it; extensions can lie'],
+      ['الدفاع', '', 'نسخ احتياطية معزولة ومجربة فعلًا، وتقسيم الشبكة عشان الانتشار يقف عند حده',
+        'Defense', 'Isolated, truly tested backups, and network segmentation so spreading stops at its boundary']
+    ]],
+    ['🧩 XZ Utils Backdoor (2024)', '🧩 XZ Utils Backdoor (2024)', [
+      ['القصة', '', 'مهاجم صبر سنين وبنى ثقة في مشروع مفتوح المصدر لحد ما زرع باب خلفي في مكتبة ضغط موجودة في لينكس كله تقريبًا، واكتشف بالصدفة قبل ما ينتشر.',
+        'The story', 'An attacker spent years building trust in an open-source project until planting a backdoor in a compression library present in almost all of Linux, caught by chance before it spread.'],
+      ['إصدار XZ عندك', 'xz --version',
+        'الإصدارات المصابة كانت 5.6.0 و5.6.1',
+        'Your XZ version', 'The backdoored versions were 5.6.0 and 5.6.1'],
+      ['دور على المكتبة', 'ldconfig -p | grep liblzma',
+        'تعرف المكتبة موجودة عندك ومربوطة بإيه',
+        'Find the library', 'Learn whether the library exists on your system and what links to it'],
+      ['علامة النجاح', '', 'باب خلفي في خدمة SSH نفسها كان هيدي دخول عن بعد لأجهزة كتير جدًا',
+        'Sign of success', 'A backdoor inside SSH itself would have given remote access to very many machines'],
+      ['الدفاع', '', 'حدّث من توزيعتك الرسمية بس، وانتبه لمين بيصون المكتبات اللي معتمد عليها',
+        'Defense', 'Update only from your official distribution, and pay attention to who maintains the libraries you depend on']
+    ]],
+    ['📱 SIM Swap — سرقة رقم الموبايل', '📱 SIM Swap — stealing your mobile number', [
+      ['القصة', '', 'مهاجم بيقنع شركة الاتصالات تنقل رقمك لشريحته، فيستقبل أكواد التحقق ويفتح حساباتك وبنكك، وبيها اتسرقت ملايين من حسابات عملات رقمية.',
+        'The story', 'An attacker convinces the carrier to move your number to their SIM, receives your verification codes, and opens your accounts and bank; millions were stolen from crypto accounts this way.'],
+      ['الدرس', '', 'رقم الموبايل مش إثبات هوية قوي، وأكواد الرسائل النصية أضعف تحقق بخطوتين',
+        'The lesson', 'A mobile number is not strong identity proof, and SMS codes are the weakest two-factor'],
+      ['علامة النجاح', '', 'شبكة موبايلك تقطع فجأة من غير سبب، وأكواد التحقق بتروح لغيرك',
+        'Sign of success', 'Your mobile signal suddenly dies for no reason, and verification codes go to someone else'],
+      ['احفظ رقم IMEI جهازك', '*#06#',
+        'اكتبه في لوحة اتصال موبايلك واحفظ الرقم عندك، بيحتاجه البلاغ لو الشريحة أو الجهاز اتسرق',
+        'Save your device IMEI', 'Dial it on your phone and keep the number; a police/carrier report needs it if the SIM or device is stolen'],
+      ['الدفاع', '', 'حط PIN على حسابك عند شركة الاتصالات، واستخدم تطبيق تحقق أو مفتاح أمان بدل الرسائل النصية',
+        'Defense', 'Put a PIN on your carrier account, and use an authenticator app or security key instead of SMS']
+    ]]
+  ];
+  NEW_FAMOUS_ATTACKS.forEach(function (atk) {
+    registerExtra(atk[0], '', atk[1], '');
+    FAMOUS_ATTACKS.push({
+      title: atk[0],
+      steps: atk[2].map(function (st) {
+        registerExtra(st[0], st[2], st[3], st[4]);
+        return [st[0], st[1], st[2]];
+      })
+    });
+  });
+
+  /* Canonical order: intro first, then categories in order, attacks in
+     their category order. Unknown sections keep their place at the end. */
+  var famousRank = { '📘 قبل ما تبدأ': 0 };
+  var rank = 1;
+  FAMOUS_CATEGORIES.forEach(function (c) {
+    c.attacks.forEach(function (t) { famousRank[t] = rank++; });
+  });
+  FAMOUS_ATTACKS.sort(function (a, b) {
+    var ra = famousRank[a.title] == null ? 999 : famousRank[a.title];
+    var rb = famousRank[b.title] == null ? 999 : famousRank[b.title];
+    return ra - rb;
+  });
+
   /* Defense */
   extraSteps(DEFENSE_PLAYBOOKS, [
     ['📘 عقلية المدافع', 'نسخة من إعدادات SSH قبل أي تعديل', 'cp -a /etc/ssh/sshd_config ~/sshd_config.bak', 'ترجع لها لو تعديلك قفل عليك الدخول', 'Back up SSH config before editing', 'Restore it if your edit locks you out'],
@@ -1484,7 +1782,8 @@
     machineProgress: machineProgress, buildReport: buildReport,
     COMMANDS: COMMANDS, searchCommands: searchCommands,
     LINUX_PLAYBOOKS: LINUX_PLAYBOOKS, LINUX_GUIDE: LINUX_GUIDE,
-    FAMOUS_ATTACKS: FAMOUS_ATTACKS,
+    FAMOUS_ATTACKS: FAMOUS_ATTACKS, FAMOUS_CATEGORIES: FAMOUS_CATEGORIES,
+    famousCategoryOf: famousCategoryOf,
     CTF_CHALLENGES: CTF_CHALLENGES, hashFlag: hashFlag,
     DEFENSE_PLAYBOOKS: DEFENSE_PLAYBOOKS,
     CCNA_PLAYBOOKS: CCNA_PLAYBOOKS,
