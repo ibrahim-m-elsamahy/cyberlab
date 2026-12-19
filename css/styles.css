@@ -442,6 +442,20 @@ body[data-graphics="low"] .view>*{animation-duration:.18s;animation-delay:0s!imp
   border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);
   background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .attack-category span:first-child{flex:1}
+
+/* v2.11.0: lab map card inside each famous-attack section */
+.lab-map{margin:0 0 12px;padding:14px 16px;border-radius:16px;
+  background:var(--glass);border:1px solid var(--border)}
+.lab-map-practical{border-inline-start:4px solid var(--accent)}
+.lab-map-room{border-inline-start:4px solid var(--accent2)}
+.lab-map-simulation{border-inline-start:4px solid #e05252}
+.lab-map-title{font-weight:900;font-size:1.02rem;margin-bottom:8px;color:var(--accent)}
+.lab-map-row{display:flex;gap:10px;padding:5px 0;line-height:1.7}
+.lab-map-label{flex:0 0 92px;font-weight:800;color:var(--muted)}
+.lab-map-dl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.lab-map-dl-text{flex:1;min-width:200px;line-height:1.7}
+.lab-map-btn{text-decoration:none;white-space:nowrap}
 .guide-lesson{margin-top:16px;padding:16px;border-radius:16px;
   background:rgba(255,255,255,.05);
   border:1px solid rgba(255,255,255,.10)}

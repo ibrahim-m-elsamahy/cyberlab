@@ -227,3 +227,76 @@ test('v2.10 famous attacks: 34 attacks in 6 categories, canonical order', () => 
   assert.match(cmds, /responder -I eth0/);
   assert.match(cmds, /xz --version/);
 });
+
+/* ---------- v2.11.0 lab map + official link for every famous attack ---------- */
+test('v2.11 lab maps: all 34 attacks, 19 practical / 7 room / 8 simulation', () => {
+  const attacks = L.FAMOUS_ATTACKS.slice(1).map(s => s.title);
+  assert.equal(attacks.length, 34);
+  assert.equal(Object.keys(L.FAMOUS_LAB_MAP).length, 34, 'no extra maps');
+  const counts = { practical: 0, room: 0, simulation: 0 };
+  const kinds = { download: 0, room: 0, tool: 0, report: 0 };
+  const ar = /[\u0600-\u06FF]/;
+  attacks.forEach(t => {
+    const m = L.famousLabMapOf(t);
+    assert.ok(m, 'lab map for ' + t);
+    assert.ok(counts.hasOwnProperty(m.type), 'valid type for ' + t);
+    counts[m.type]++;
+    assert.ok(['مبتدئ', 'متوسط', 'متقدم'].includes(m.difficulty),
+      'difficulty for ' + t);
+    [m.lab, m.machines, m.network, m.safety].forEach(txt =>
+      assert.ok(txt && txt.length > 10, 'filled field for ' + t));
+    const d = m.download;
+    assert.ok(d && d.name && d.size && d.run, 'download info for ' + t);
+    assert.ok(kinds.hasOwnProperty(d.kind), 'valid link kind for ' + t);
+    kinds[d.kind]++;
+    assert.match(d.url, /^https:\/\/[^\s]+$/, 'valid HTTPS link for ' + t);
+    if (m.type === 'room') {
+      assert.match(d.name, /مفيش تنزيل مباشر شرعي، نفذها في Room جاهزة/,
+        'explicit no-direct-download note for ' + t);
+      assert.equal(d.kind, 'room');
+    }
+    if (m.type === 'simulation') {
+      assert.match(d.name, /محاكاة ودراسة بس — مفيش ماشين تنزلها/,
+        'explicit simulation-only note for ' + t);
+      assert.equal(d.kind, 'report', 'official report, never malware, for ' + t);
+    }
+    /* every Arabic map string has full English with zero Arabic in it */
+    [[m.lab, m.labEn], [m.machines, m.machinesEn], [m.network, m.networkEn],
+     [m.safety, m.safetyEn], [d.name, d.nameEn], [d.size, d.sizeEn],
+     [d.run, d.runEn]].forEach(([a, e]) => {
+      assert.ok(e && !ar.test(e), 'english value for ' + t + ': ' + a);
+      if (ar.test(a)) {
+        assert.ok(L.EXTRA_I18N[a], 'registered EN for: ' + a);
+        assert.ok(!ar.test(L.EXTRA_I18N[a]), 'arabic in EN for: ' + a);
+      }
+    });
+    assert.ok(L.famousLabSearchText(t).length > 50, 'search text for ' + t);
+  });
+  assert.deepEqual(counts, { practical: 19, room: 7, simulation: 8 });
+  assert.deepEqual(kinds, { download: 17, room: 7, tool: 2, report: 8 });
+  const urls = attacks.map(t => L.famousLabMapOf(t).download.url);
+  assert.equal(urls.length, 34);
+  assert.equal(new Set(urls).size, 23, '23 unique official destinations');
+  /* examples of the three execution types */
+  assert.equal(L.famousLabMapOf('🐛 vsftpd Backdoor — الباب الخلفي (2011)').type,
+    'practical');
+  assert.match(L.famousLabMapOf('🐛 vsftpd Backdoor — الباب الخلفي (2011)')
+    .download.url, /rapid7\.com/);
+  assert.equal(L.famousLabMapOf('🪟 EternalBlue وWannaCry (2017)').type, 'room');
+  assert.equal(L.famousLabMapOf('🪟 EternalBlue وWannaCry (2017)').download.url,
+    'https://tryhackme.com/room/blue');
+  assert.equal(L.famousLabMapOf('🏭 Stuxnet (2010)').type, 'simulation');
+  assert.match(L.famousLabMapOf('🏭 Stuxnet (2010)').download.url, /cisa\.gov/);
+  /* Wi-Fi: no machine download, own router/device + Monitor Mode */
+  const wifi = L.famousLabMapOf('📶 Evil Twin وKRACK — هجمات الواي فاي');
+  assert.equal(wifi.download.kind, 'tool');
+  assert.match(wifi.safety, /مفيش تنزيل ماشين/);
+  assert.match(wifi.machines, /Monitor Mode/);
+  /* search finds lab types in both languages */
+  assert.match(L.famousLabSearchText('🎟️ Kerberoasting — سرقة تذاكر Kerberos'),
+    /Active Directory/);
+  assert.match(L.famousLabSearchText('🏭 Stuxnet (2010)'), /محاكاة/);
+  assert.match(L.famousLabSearchText('🏭 Stuxnet (2010)'), /simulation/);
+  /* progress untouched: still 168 stored steps, maps are not steps */
+  assert.equal(flat(L.FAMOUS_ATTACKS).length, 168);
+});
