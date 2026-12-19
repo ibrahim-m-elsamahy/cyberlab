@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build CyberLab_Phone_v1.4.apk by hand (no Gradle).
+# Build CyberLab_Phone_v1.5.apk by hand (no Gradle).
 # Tools live in ~/workspace/tools (Temurin JDK 17 + Android platform 35 / build-tools 35).
 set -euo pipefail
 
@@ -12,7 +12,7 @@ export JAVA_TOOL_OPTIONS="-Xmx512m"
 ANDROID_JAR="$TOOLS/android-sdk/platforms/android-35/android.jar"
 BT="$TOOLS/android-sdk/build-tools/35.0.0"
 SRC="$HOME/workspace/your_files/cyberlab/CyberLabPhone"
-OUT_APK="$HOME/workspace/your_files/cyberlab/CyberLab_Phone_v1.4.apk"
+OUT_APK="$HOME/workspace/your_files/cyberlab/CyberLab_Phone_v1.5.apk"
 
 cd "$ROOT"
 rm -rf build

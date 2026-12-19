@@ -54,9 +54,14 @@ public class MainActivity extends Activity {
        Only files from this exact repo are ever fetched, the previous
        version is kept until the new one validates, and user data
        (localStorage) is migrated once and then untouched. */
-    private static final String UPDATE_BASE =
-            "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/";
-    private static final String BUNDLED_WEB_VERSION = "1.4.0";
+    /* jsDelivr first: raw.githubusercontent's CDN served a stale
+       update.json to Ibrahim's phone (2026-12-19). Raw stays as
+       fallback. Rafai purges jsDelivr after each push. */
+    private static final String[] UPDATE_BASES = {
+            "https://cdn.jsdelivr.net/gh/ibrahim-m-elsamahy/cyberlab@main/",
+            "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/"
+    };
+    private static final String BUNDLED_WEB_VERSION = "1.5.0";
     private static final String[] WEB_FILES = {
             "index.html", "css/styles.css", "js/logic.js",
             "js/app.js", "icon.svg", "manifest.json"
@@ -308,6 +313,19 @@ public class MainActivity extends Activity {
                 .putBoolean("data_migrated", true).apply();
     }
 
+    private String fetchFromBases(String path) throws Exception {
+        Exception last = null;
+        for (String base : UPDATE_BASES) {
+            try {
+                return fetchText(base + path + "?t="
+                        + System.currentTimeMillis());
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new Exception("no update source");
+    }
+
     private String fetchText(String url) throws Exception {
         HttpURLConnection conn =
                 (HttpURLConnection) new URL(url).openConnection();
@@ -366,8 +384,7 @@ public class MainActivity extends Activity {
                 String message = null;
                 boolean updated = false;
                 try {
-                    String manifest = fetchText(UPDATE_BASE
-                            + "update.json?t=" + System.currentTimeMillis());
+                    String manifest = fetchFromBases("update.json");
                     JSONObject info = new JSONObject(manifest);
                     String remote = info.optString("version", "");
                     String notes = info.optString("notes", "");
@@ -383,8 +400,7 @@ public class MainActivity extends Activity {
                         File staging = new File(getFilesDir(), "web_new");
                         deleteRecursive(staging);
                         for (String name : WEB_FILES) {
-                            String body = fetchText(UPDATE_BASE + name
-                                    + "?t=" + System.currentTimeMillis());
+                            String body = fetchFromBases(name);
                             if (body.length() < 50) {
                                 throw new Exception("short file " + name);
                             }
