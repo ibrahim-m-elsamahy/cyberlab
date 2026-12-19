@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
             "https://cdn.jsdelivr.net/gh/ibrahim-m-elsamahy/cyberlab@main/",
             "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/"
     };
-    private static final String BUNDLED_WEB_VERSION = "1.5.0";
+    private static final String BUNDLED_WEB_VERSION = "1.5.1";
     private static final String[] WEB_FILES = {
             "index.html", "css/styles.css", "js/logic.js",
             "js/app.js", "icon.svg", "manifest.json"
@@ -313,9 +313,31 @@ public class MainActivity extends Activity {
                 .putBoolean("data_migrated", true).apply();
     }
 
-    private String fetchFromBases(String path) throws Exception {
+    private String[] resolveUpdateBases() {
+        try {
+            String json = fetchText(
+                    "https://api.github.com/repos/ibrahim-m-elsamahy/"
+                            + "cyberlab/commits/main");
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"sha\"\\s*:\\s*\"([0-9a-f]{40})\"")
+                    .matcher(json);
+            if (m.find()) {
+                return new String[]{
+                        "https://raw.githubusercontent.com/"
+                                + "ibrahim-m-elsamahy/cyberlab/"
+                                + m.group(1) + "/",
+                        UPDATE_BASES[0], UPDATE_BASES[1]
+                };
+            }
+        } catch (Exception ignored) {
+            // API unavailable/rate-limited: mirrors below still work.
+        }
+        return UPDATE_BASES;
+    }
+
+    private String fetchFromBases(String[] bases, String path) throws Exception {
         Exception last = null;
-        for (String base : UPDATE_BASES) {
+        for (String base : bases) {
             try {
                 return fetchText(base + path + "?t="
                         + System.currentTimeMillis());
@@ -332,6 +354,7 @@ public class MainActivity extends Activity {
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(30000);
         conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("User-Agent", "CyberLab-Android");
         try {
             if (conn.getResponseCode() != 200) {
                 throw new Exception("HTTP " + conn.getResponseCode());
@@ -384,7 +407,8 @@ public class MainActivity extends Activity {
                 String message = null;
                 boolean updated = false;
                 try {
-                    String manifest = fetchFromBases("update.json");
+                    String[] bases = resolveUpdateBases();
+                    String manifest = fetchFromBases(bases, "update.json");
                     JSONObject info = new JSONObject(manifest);
                     String remote = info.optString("version", "");
                     String notes = info.optString("notes", "");
@@ -400,7 +424,7 @@ public class MainActivity extends Activity {
                         File staging = new File(getFilesDir(), "web_new");
                         deleteRecursive(staging);
                         for (String name : WEB_FILES) {
-                            String body = fetchFromBases(name);
+                            String body = fetchFromBases(bases, name);
                             if (body.length() < 50) {
                                 throw new Exception("short file " + name);
                             }
