@@ -807,6 +807,9 @@
   } catch (e) { /* fresh meta */ }
   var accountBusy = false;
   var accountMessage = '';
+  var accountEmailDraft = '';
+  var resendCooldownUntil = 0;
+  var resendCooldownTimer = null;
   var syncTimer = null;
   function persistAuth() {
     try {
@@ -874,7 +877,8 @@
         '</p>' +
         '<div class="field"><label for="accountEmail">' +
           acct('Email', 'الإيميل') + '</label>' +
-          '<input id="accountEmail" type="email" autocomplete="email" dir="ltr"></div>' +
+          '<input id="accountEmail" type="email" autocomplete="email" dir="ltr" value="' +
+          esc(accountEmailDraft) + '"></div>' +
         '<div class="field"><label for="accountPassword">' +
           acct('Password (8+ characters)', 'الباسورد (8 حروف على الأقل)') +
           '</label><input id="accountPassword" type="password" ' +
@@ -888,7 +892,12 @@
             acct('Create account', 'إنشاء حساب') + '</button>' +
           '<button type="button" class="btn" data-action="account-reset"' +
             (accountBusy ? ' disabled' : '') + '>' +
-            acct('Forgot password', 'نسيت الباسورد') + '</button></div>' +
+            acct('Forgot password', 'نسيت الباسورد') + '</button>' +
+          '<button type="button" class="btn" data-action="account-resend"' +
+            ((accountBusy || Date.now() < resendCooldownUntil)
+              ? ' disabled' : '') + '>' +
+            acct('Resend confirmation email',
+              'إعادة إرسال إيميل التأكيد') + '</button></div>' +
         backupButtonsHtml() + '</div>';
       return html;
     }
@@ -932,7 +941,9 @@
         if (!res.ok) {
           var msg = (data && (data.msg || data.message ||
             data.error_description || data.error)) || ('HTTP ' + res.status);
-          throw new Error(msg);
+          var err = new Error(msg);
+          err.status = res.status;
+          throw err;
         }
         return data;
       });
@@ -980,10 +991,22 @@
   function accountAuthAction(kind) {
     if (!accountConfigured() || accountBusy) return;
     var input = accountInputs();
-    if (!validAccountInputs(input, kind !== 'reset')) {
+    accountEmailDraft = input.email;
+    if (!validAccountInputs(input,
+        kind !== 'reset' && kind !== 'resend')) {
       refreshAccountUi(); return;
     }
-    accountBusy = true; accountMessage = ''; refreshAccountUi();
+    if (kind === 'resend' && Date.now() < resendCooldownUntil) {
+      accountMessage = acct(
+        'Please wait about a minute before asking for another confirmation email, and check Spam/Junk too.',
+        'استنى حوالي دقيقة قبل ما تطلب إيميل تأكيد تاني، وبص في Spam/Junk كمان.');
+      refreshAccountUi(); return;
+    }
+    accountBusy = true;
+    accountMessage = kind === 'resend'
+      ? acct('Sending the confirmation email…', 'بنبعت إيميل التأكيد…')
+      : '';
+    refreshAccountUi();
     var request;
     if (kind === 'signup') {
       request = supabaseRequest('/auth/v1/signup', { method: 'POST',
@@ -992,12 +1015,24 @@
       request = supabaseRequest('/auth/v1/token?grant_type=password', {
         method: 'POST',
         body: { email: input.email, password: input.password } });
+    } else if (kind === 'resend') {
+      request = supabaseRequest('/auth/v1/resend', { method: 'POST',
+        body: { type: 'signup', email: input.email } });
     } else {
       request = supabaseRequest('/auth/v1/recover', { method: 'POST',
         body: { email: input.email } });
     }
     request.then(function (data) {
       accountBusy = false;
+      if (kind === 'resend') {
+        resendCooldownUntil = Date.now() + 60000;
+        clearTimeout(resendCooldownTimer);
+        resendCooldownTimer = setTimeout(refreshAccountUi, 60500);
+        accountMessage = acct(
+          'Confirmation email requested. Check your inbox and Spam/Junk, then sign in after confirming.',
+          'طلبنا إيميل التأكيد. بص في الإنبوكس وSpam/Junk، وبعد التأكيد سجل دخول.');
+        refreshAccountUi(); return;
+      }
       if (kind === 'reset') {
         accountMessage = acct(
           'If this email has an account, a password-reset link is on its way.',
@@ -1017,8 +1052,18 @@
       }
     }).catch(function (err) {
       accountBusy = false;
-      accountMessage = acct('Account error: ', 'حصلت مشكلة في الحساب: ') +
-        err.message;
+      if (kind === 'resend' && (err.status === 429 ||
+          /rate|too many|wait|seconds/i.test(err.message || ''))) {
+        resendCooldownUntil = Date.now() + 60000;
+        clearTimeout(resendCooldownTimer);
+        resendCooldownTimer = setTimeout(refreshAccountUi, 60500);
+        accountMessage = acct(
+          'Too many requests. Wait about a minute, check Spam/Junk, then try again.',
+          'طلبات كتير ورا بعض. استنى حوالي دقيقة، بص في Spam/Junk، وبعدين جرّب تاني.');
+      } else {
+        accountMessage = acct('Account error: ', 'حصلت مشكلة في الحساب: ') +
+          err.message;
+      }
       refreshAccountUi();
     });
   }
@@ -2644,6 +2689,7 @@
       case 'account-signup': accountAuthAction('signup'); break;
       case 'account-login': accountAuthAction('login'); break;
       case 'account-reset': accountAuthAction('reset'); break;
+      case 'account-resend': accountAuthAction('resend'); break;
       case 'account-logout': accountLogout(); break;
       case 'account-sync': syncNow(false); break;
       case 'export': exportData(); break;
