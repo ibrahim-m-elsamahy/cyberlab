@@ -515,3 +515,16 @@ test('v2.15 XP cannot be farmed with duplicate/custom machines', () => {
   assert.equal(stats.ctf_points, 1625);
   assert.ok(stats.xp <= 781 * 10 + 9 * 100 + 1625 * 2 + 17 * 50);
 });
+
+test('v2.15.1 backup schema/version strict and future timestamp clamped', () => {
+  const base = { schema: 'cyberlab-progress', version: 1,
+    updated_at: '2999-01-01T00:00:00.000Z', machines: [] };
+  const parsed = L.normalizeProgressData(base);
+  assert.ok(parsed);
+  assert.ok(Date.parse(parsed.updated_at) <= Date.now() + 5 * 60 * 1000);
+  assert.equal(L.normalizeProgressData({ ...base, version: 999 }), null);
+  assert.equal(L.normalizeProgressData(
+    { schema: 'cyberlab-backup', version: 999, data: base }), null);
+  assert.equal(L.normalizeProgressData(
+    { schema: 'other', version: 1, machines: [] }), null);
+});

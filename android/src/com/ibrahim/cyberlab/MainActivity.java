@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
             "https://cdn.jsdelivr.net/gh/ibrahim-m-elsamahy/cyberlab@main/",
             "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/"
     };
-    private static final String BUNDLED_WEB_VERSION = "2.15.0";
+    private static final String BUNDLED_WEB_VERSION = "2.15.1";
     /* ECDSA P-256 public key for signed web sync updates. The private
        key lives outside the public repo; GitHub/CDN compromise alone
        cannot forge an update this APK will install. */

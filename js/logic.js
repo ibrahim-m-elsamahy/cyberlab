@@ -2356,14 +2356,27 @@
       machineOrder: machines.map(function (m) { return m.id; }) };
   }
   function normalizeProgressData(input) {
-    if (!input || typeof input !== 'object') return null;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return null;
+    }
     var data = input;
-    if (input.schema === 'cyberlab-backup') data = input.data;
-    if (!data || typeof data !== 'object' || !Array.isArray(data.machines)) {
+    if (input.schema === 'cyberlab-backup') {
+      if (input.version !== 1) return null;
+      data = input.data;
+    } else if (input.schema && input.schema !== 'cyberlab-progress') {
+      return null;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data) ||
+        !Array.isArray(data.machines)) {
       return null;
     }
     if (data.schema && data.schema !== 'cyberlab-progress') return null;
-    var progress = buildProgressData(data, data.updated_at || input.exported_at);
+    if (data.version != null && data.version !== 1) return null;
+    var stamp = Date.parse(data.updated_at || input.exported_at || '');
+    var maxStamp = Date.now() + 5 * 60 * 1000;
+    var updatedAt = stamp && stamp <= maxStamp
+      ? new Date(stamp).toISOString() : new Date().toISOString();
+    var progress = buildProgressData(data, updatedAt);
     if (!progress.machines.length && data.machines.length) return null;
     if (Array.isArray(data.machineOrder)) {
       var known = {};

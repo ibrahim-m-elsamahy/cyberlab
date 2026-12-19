@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.15.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.15.1 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -855,7 +855,7 @@
     'تصدير نسخة تقدم JSON': 'Export progress JSON',
     'استيراد ودمج نسخة تقدم': 'Import and merge progress'
   });
-  /* ---------- accounts + progress sync (v2.15.0) ----------
+  /* ---------- accounts + progress sync (v2.15.1) ----------
      Optional Supabase Auth account. Guests keep everything locally.
      Only learning progress syncs; VaultX, passwords, secrets and the
      laptop-link token never leave the device. */
@@ -924,6 +924,7 @@
   var resendCooldownUntil = 0;
   var resendCooldownTimer = null;
   var syncTimer = null;
+  var authGeneration = 0;
   function persistAuth() {
     try {
       var bridge = secureBridge();
@@ -968,7 +969,7 @@
     var name = publicProfile
       ? (publicProfile.display_name || publicProfile.username) +
         ' · @' + publicProfile.username + ' · ' +
-        acct('Level ', 'مستوى ') + (publicProfile.level || 1)
+        acct('Level ', 'مستوى ') + (Number(publicProfile.level) || 1)
       : authSession ? authSession.user.email
       : acct('Guest', 'ضيف');
     return '<button type="button" class="drawer-account" ' +
@@ -1125,6 +1126,14 @@
     }).then(function (data) {
       if (!setAuthSession(data)) throw new Error('session');
       return authSession;
+    }).catch(function (err) {
+      if (err && (err.status === 400 || err.status === 401)) {
+        clearLocalAuthState();
+        accountMessage = acct('Your session expired. Sign in again.',
+          'جلستك انتهت. سجل دخول تاني.');
+        refreshAccountUi();
+      }
+      throw err;
     });
   }
   function accountInputs() {
@@ -1225,21 +1234,43 @@
       refreshAccountUi();
     });
   }
+  function clearLocalAuthState() {
+    authGeneration += 1;
+    authSession = null;
+    publicProfile = null; profileLoadedFor = '';
+    profileMessage = ''; profileSetupNeeded = false;
+    profileDraft = { username: '', displayName: '', bio: '',
+      avatarEmoji: '🥷', avatarColor: '#22c55e' };
+    accountEmailDraft = '';
+    leaderboardState.rows = null; leaderboardState.loaded = false;
+    leaderboardState.error = ''; leaderboardState.setupNeeded = false;
+    authMeta.pendingSync = false; authMeta.lastSyncAt = '';
+    authMeta.localUpdatedAt = '';
+    clearTimeout(syncTimer); clearTimeout(profileStatsTimer);
+    if (typeof lockVault === 'function') lockVault(true);
+    persistPublicProfile(); persistAuth();
+  }
   function accountLogout() {
     if (!authSession || accountBusy) return;
     accountBusy = true; refreshAccountUi();
     var token = authSession.accessToken;
-    supabaseRequest('/auth/v1/logout', { method: 'POST', token: token })
-      .catch(function () { /* local sign-out still happens */ })
-      .then(function () {
-        authSession = null; accountBusy = false;
-        publicProfile = null; profileLoadedFor = '';
-        profileMessage = ''; persistPublicProfile();
-        authMeta.pendingSync = false; persistAuth();
-        accountMessage = acct('Signed out. Guest progress stays on this device.',
-          'تم تسجيل الخروج. تقدم الضيف لسه على الجهاز ده.');
-        refreshAccountUi();
-      });
+    var finish = function () {
+      accountBusy = false;
+      clearLocalAuthState();
+      accountMessage = acct('Signed out. Guest progress stays on this device.',
+        'تم تسجيل الخروج. تقدم الضيف لسه على الجهاز ده.');
+      refreshAccountUi();
+    };
+    /* Refresh first when possible so server-side revocation uses a
+       valid access token; local sign-out happens either way. */
+    ensureFreshSession().then(function (session) {
+      return supabaseRequest('/auth/v1/logout',
+        { method: 'POST', token: session.accessToken });
+    }).catch(function () {
+      if (!token) return null;
+      return supabaseRequest('/auth/v1/logout',
+        { method: 'POST', token: token }).catch(function () { return null; });
+    }).then(finish, finish);
   }
   function applyProgress(progress) {
     var keepVault = state.vault;
@@ -1319,7 +1350,7 @@
     if (authMeta.pendingSync) syncNow(true);
   });
 
-  /* ---------- public profile + leaderboard (v2.15.0) ----------
+  /* ---------- public profile + leaderboard (v2.15.1) ----------
      Only public profile fields leave the device: username, display
      name, avatar, bio and learning stats. No email, VaultX, secrets
      or laptop-link token are ever sent to the profiles table. */
@@ -1383,6 +1414,8 @@
     if (!authSession || !publicProfile || profileSetupNeeded) {
       return Promise.resolve(false);
     }
+    var generation = authGeneration;
+    var userId = authSession.user.id;
     /* Stats are computed server-side from synced progress by a
        SECURITY DEFINER RPC. The client cannot PATCH xp/level/etc. */
     return ensureFreshSession().then(function (session) {
@@ -1390,8 +1423,10 @@
         method: 'POST', token: session.accessToken, body: {}
       });
     }).then(function (rows) {
+      if (generation !== authGeneration || !authSession ||
+          authSession.user.id !== userId) return false;
       var row = Array.isArray(rows) ? rows[0] : rows;
-      if (row && row.user_id) {
+      if (row && row.user_id === userId) {
         publicProfile = row;
         persistPublicProfile();
         renderNav();
@@ -1413,6 +1448,7 @@
   function fetchOwnProfile() {
     if (!accountConfigured() || !authSession) return Promise.resolve(null);
     var userId = authSession.user.id;
+    var generation = authGeneration;
     return ensureFreshSession().then(function (session) {
       return supabaseRequest('/rest/v1/profiles?select=' +
         PROFILE_FIELDS + '&user_id=eq.' +
@@ -1420,6 +1456,8 @@
           token: session.accessToken
         });
     }).then(function (rows) {
+      if (generation !== authGeneration || !authSession ||
+          authSession.user.id !== userId) return null;
       profileSetupNeeded = false;
       profileLoadedFor = userId;
       publicProfile = (rows && rows[0]) || null;
@@ -1438,6 +1476,7 @@
       refreshProfileUi();
       return null;
     }).catch(function (err) {
+      if (generation !== authGeneration) return null;
       profileLoadedFor = userId;
       if (isProfilesSetupError(err)) {
         profileSetupNeeded = true;
@@ -1795,7 +1834,7 @@
     if (publicProfile) {
       if (dn) dn.textContent = (publicProfile.display_name ||
         publicProfile.username) + ' · @' + publicProfile.username +
-        ' · ' + acct('Level ', 'مستوى ') + (publicProfile.level || 1);
+        ' · ' + acct('Level ', 'مستوى ') + (Number(publicProfile.level) || 1);
       if (dav) {
         dav.textContent = publicProfile.avatar_emoji || '🥷';
         dav.style.background = /^#[0-9a-fA-F]{6}$/.test(
@@ -1947,8 +1986,8 @@
             avatarHtml(publicProfile, 'profile-avatar-small') +
             '<span dir="ltr">@' + esc(publicProfile.username) + '</span>' +
             '<strong>' + acct('Level ', 'مستوى ') +
-              (publicProfile.level || 1) + ' · ' +
-              (publicProfile.xp || 0) + ' XP</strong></button>'
+              (Number(publicProfile.level) || 1) + ' · ' +
+              (Number(publicProfile.xp) || 0) + ' XP</strong></button>'
           : authSession
             ? '<button type="button" class="profile-chip" data-action="nav" data-view="profile">🏆 ' +
               acct('Create your profile and join the leaderboard',
@@ -2711,7 +2750,7 @@
         '<p class="muted" style="line-height:1.7">ملاحظاتك وتقاريرك هتتشفر بـAES-256 وكلمة مرورك بس هي اللي تفتحها. ' +
         'كلمة المرور مش بتتخزن في أي حتة، فلو نسيتها البيانات مش هترجع.</p>' +
         '<div class="field" style="text-align:right"><label for="vaultNewPass">كلمة مرور الخزنة</label>' +
-        '<input id="vaultNewPass" type="password" autocomplete="new-password" placeholder="8 حروف على الأقل"></div>' +
+        '<input id="vaultNewPass" type="password" autocomplete="new-password" placeholder="12 حرف على الأقل"></div>' +
         '<div class="field" style="text-align:right"><label for="vaultNewPass2">كررها</label>' +
         '<input id="vaultNewPass2" type="password" autocomplete="new-password"></div>' +
         '<button type="button" class="btn btn-primary btn-block" data-action="vault-create">اعمل الخزنة</button></div>';
@@ -3283,7 +3322,7 @@
       }
       case 'vault-create': {
         var p1 = $('vaultNewPass').value, p2 = $('vaultNewPass2').value;
-        if (p1.length < 8) { toast('كلمة المرور لازم 8 حروف على الأقل'); break; }
+        if (p1.length < 12) { toast('كلمة المرور لازم 12 حرف على الأقل'); break; }
         if (p1 !== p2) { toast('كلمتين المرور مش زي بعض'); break; }
         vaultEncrypt(p1, VERIFIER_TEXT).then(function (box) {
           state.vault.verifier = box;

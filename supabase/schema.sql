@@ -154,7 +154,11 @@ revoke insert, update on public.profiles from authenticated;
 grant insert (user_id, username, display_name, avatar_emoji,
               avatar_color, bio)
   on public.profiles to authenticated;
-grant update (username, display_name, avatar_emoji, avatar_color, bio)
+-- user_id is included because PostgREST merge-duplicates upsert SETs
+-- every supplied column; RLS still requires auth.uid() = user_id, so a
+-- user cannot move the row to another account or write stats columns.
+grant update (user_id, username, display_name, avatar_emoji,
+              avatar_color, bio)
   on public.profiles to authenticated;
 
 create or replace function public.refresh_my_profile_stats()
