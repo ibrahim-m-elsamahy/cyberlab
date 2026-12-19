@@ -97,3 +97,75 @@ test('command search covers tools and text', () => {
   assert.ok(L.searchCommands('chmod').some(c => c.cat === 'Linux'));
   assert.equal(L.searchCommands('').length, L.COMMANDS.length);
 });
+
+/* ---------- v2.9.0 commands on every machine ---------- */
+function flat(sections) {
+  const out = [];
+  sections.forEach(sec => sec.steps.forEach(st =>
+    out.push(Array.isArray(st) ? { playbook: sec.title, title: st[0], cmd: st[1], expect: st[2] }
+                               : Object.assign({ playbook: sec.title }, st))));
+  return out;
+}
+test('v2.9 every machine gained organized commands', () => {
+  assert.equal(flat(L.PLAYBOOKS).length, 72);
+  assert.equal(flat(L.LINUX_PLAYBOOKS).length, 203);
+  assert.equal(flat(L.FAMOUS_ATTACKS).length, 93);
+  assert.equal(flat(L.DEFENSE_PLAYBOOKS).length, 68);
+  assert.equal(flat(L.CCNA_PLAYBOOKS).length, 74);
+  assert.equal(flat(L.MSF_PLAYBOOKS).length, 87);
+  assert.equal(flat(L.BURP_PLAYBOOKS).length, 93);
+  assert.equal(L.CTF_HELP_STEPS.length, 8);
+  assert.equal(L.TOOLS_CMD_STEPS.length, 8);
+  const cmds = a => flat(a).map(s => s.cmd).join('\n');
+  assert.match(cmds(L.PLAYBOOKS), /enum4linux -a \{IP\}/);
+  assert.match(cmds(L.PLAYBOOKS), /gobuster dir -u http:\/\/\{IP\}/);
+  assert.match(cmds(L.PLAYBOOKS), /hashcat -m 1800/);
+  assert.match(cmds(L.LINUX_PLAYBOOKS), /tmux new -s work/);
+  assert.match(cmds(L.LINUX_PLAYBOOKS), /journalctl -u ssh/);
+  assert.match(cmds(L.FAMOUS_ATTACKS), /sqlmap -u/);
+  assert.match(cmds(L.DEFENSE_PLAYBOOKS), /openssl s_client/);
+  assert.match(cmds(L.DEFENSE_PLAYBOOKS), /fail2ban-client status sshd/);
+  assert.match(cmds(L.DEFENSE_PLAYBOOKS), /lynis audit system/);
+  assert.match(cmds(L.CCNA_PLAYBOOKS), /show vlan brief/);
+  assert.match(cmds(L.CCNA_PLAYBOOKS), /show interfaces trunk/);
+  assert.match(cmds(L.MSF_PLAYBOOKS), /msfvenom -p linux\/x86\/meterpreter\/reverse_tcp/);
+  assert.match(cmds(L.MSF_PLAYBOOKS), /hashdump/);
+  assert.match(cmds(L.BURP_PLAYBOOKS), /docker run --rm -p 8080:80 vulnerables\/web-dvwa/);
+  assert.match(cmds(L.BURP_PLAYBOOKS), /docker run --rm -p 3000:3000 bkimminich\/juice-shop/);
+});
+
+test('v2.9 no duplicate commands inside a machine (workflow repeats aside)', () => {
+  [L.LINUX_PLAYBOOKS, L.DEFENSE_PLAYBOOKS, L.CCNA_PLAYBOOKS, L.BURP_PLAYBOOKS]
+    .forEach(sections => {
+      const seen = flat(sections).map(s => s.cmd).filter(Boolean);
+      assert.equal(new Set(seen).size, seen.length);
+    });
+  const lib = L.COMMANDS.map(c => c.cmd);
+  assert.equal(new Set(lib).size, lib.length, 'library deduplicated');
+  assert.equal(L.COMMANDS.length, 251);
+});
+
+test('v2.9 library search finds the new commands', () => {
+  assert.ok(L.searchCommands('enum4linux').length >= 1);
+  assert.ok(L.searchCommands('show vlan').length >= 1);
+  assert.ok(L.searchCommands('juice-shop').length >= 1);
+  assert.ok(L.searchCommands('hashcat').length >= 1);
+  assert.ok(L.searchCommands('fail2ban').length >= 1);
+});
+
+test('v2.9 new Arabic strings all have English translations', () => {
+  const ar = /[\u0600-\u06FF]/;
+  const dict = L.EXTRA_I18N;
+  assert.ok(Object.keys(dict).length >= 300);
+  Object.values(dict).forEach(v => assert.ok(!ar.test(v), 'no Arabic in EN: ' + v));
+  L.CTF_HELP_STEPS.concat(L.TOOLS_CMD_STEPS).forEach(st => {
+    [st[0], st[1], st[3]].forEach(txt => {
+      if (ar.test(txt)) assert.ok(dict[txt], 'missing EN for: ' + txt);
+    });
+  });
+  L.COMMANDS.forEach(c => {
+    if (c.desc && ar.test(c.desc) && ['Enumeration', 'Web', 'Defense', 'CCNA', 'Burp', 'CTF'].includes(c.cat)) {
+      assert.ok(dict[c.desc], 'missing EN desc: ' + c.desc);
+    }
+  });
+});
