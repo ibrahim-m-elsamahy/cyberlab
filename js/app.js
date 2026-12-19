@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.5 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.6 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -54,6 +54,24 @@
     };
   }
 
+  function famousMachine() {
+    var steps = [];
+    L.FAMOUS_ATTACKS.forEach(function (sec) {
+      sec.steps.forEach(function (st) {
+        steps.push({ id: uid(), playbook: sec.title, title: st[0],
+          cmd: st[1] || '', expect: st[2] || '', done: false, note: '' });
+      });
+    });
+    return {
+      id: 'famous', name: '💥 أشهر الهجمات', ip: '192.168.56.101',
+      os: 'تاريخ + تطبيق في اللاب', difficulty: 'متوسطة', status: 'todo',
+      notes: 'أشهر الهجمات اللي حصلت فعلًا: القصة، الأوامر عشان تطبق ' +
+        'التقنية على ماشين اللاب بتاعتك بس، والدفاع. الـIP اللي في ' +
+        'الأوامر هو ماشين اللاب، عدّله لو ماشينك عنوانها مختلف.',
+      services: [], steps: steps, createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -70,12 +88,12 @@
       profile: { name: 'إبراهيم', title: 'Cybersecurity Track', bio: '' },
       settings: { theme: 'emerald', graphics: 'balanced',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
-        linuxMachineV1: true },
+        linuxMachineV1: true, famousAttacksV1: true },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }, linuxMachine()],
+      }, linuxMachine(), famousMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -121,6 +139,12 @@
       s.settings.linuxMachineV1 = true;
       if (!s.machines.some(function (m) { return m.id === 'linux'; })) {
         s.machines.push(linuxMachine());
+      }
+    }
+    if (!(raw.settings && raw.settings.famousAttacksV1)) {
+      s.settings.famousAttacksV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'famous'; })) {
+        s.machines.push(famousMachine());
       }
     }
     if (raw.vault && typeof raw.vault === 'object') {
