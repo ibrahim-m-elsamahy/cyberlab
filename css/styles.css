@@ -462,3 +462,15 @@ body[data-graphics="low"] .view>*{animation-duration:.18s;animation-delay:0s!imp
   border:1px solid rgba(255,255,255,.10)}
 .guide-lesson h4{margin:0 0 7px;font-size:1.02rem}
 .guide-lesson p{margin:0;line-height:1.9}
+
+.task-title-row { display: flex; align-items: center; gap: 8px; }
+.drag-handle {
+  touch-action: none; cursor: grab; background: transparent; border: none;
+  color: var(--muted, #9fb3c8); font-size: 20px; line-height: 1;
+  padding: 6px 4px; flex: 0 0 auto;
+}
+.drag-handle:active { cursor: grabbing; }
+.task.dragging {
+  position: relative; z-index: 5; opacity: .92;
+  box-shadow: 0 14px 34px rgba(0,0,0,.45);
+}
