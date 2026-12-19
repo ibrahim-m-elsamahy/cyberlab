@@ -117,6 +117,12 @@
         m.createdAt = Number(m.createdAt) || Date.now();
         return m;
       });
+    if (!(raw.settings && raw.settings.linuxMachineV1)) {
+      s.settings.linuxMachineV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'linux'; })) {
+        s.machines.push(linuxMachine());
+      }
+    }
     if (raw.vault && typeof raw.vault === 'object') {
       s.vault.verifier = raw.vault.verifier || null;
       s.vault.notes = (Array.isArray(raw.vault.notes) ? raw.vault.notes : [])
