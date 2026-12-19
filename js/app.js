@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.3 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.4 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -111,6 +111,15 @@
   function loadState() {
     try {
       var raw = localStorage.getItem(KEY);
+      if (!raw && window.AndroidBridge && window.AndroidBridge.getMigratedData) {
+        // One-time data migration from the pre-sync app origin.
+        var migrated = window.AndroidBridge.getMigratedData();
+        if (migrated) {
+          var restored = normalizeState(JSON.parse(migrated));
+          localStorage.setItem(KEY, JSON.stringify(restored));
+          return restored;
+        }
+      }
       if (!raw) { var s = seedState(); localStorage.setItem(KEY, JSON.stringify(s)); return s; }
       return normalizeState(JSON.parse(raw));
     } catch (e) { return seedState(); }
@@ -773,7 +782,19 @@
   function renderSettings() {
     var p = state.profile;
     var initial = (p.name || '؟').trim().charAt(0) || '؟';
+    var webVersion = (window.AndroidBridge && window.AndroidBridge.getWebVersion)
+      ? window.AndroidBridge.getWebVersion() : '1.4.0';
     $('view-settings').innerHTML =
+      '<div class="card glass hero"><div class="hero-text">' +
+        '<h3>🧑‍💻 رفاعي</h3>' +
+        '<p class="muted">البرنامج ده اتعمل وبيتطوّر مع رفاعي. كلّمه في الشات ' +
+        'وقولّه يضيف أو يعدّل، والتحديث هيوصلك هنا لوحده من غير ما ' +
+        'تثبّت حاجة من جديد.</p>' +
+        '<p class="muted">نسخة الواجهة الحالية: <span class="mono" dir="ltr">' +
+          esc(webVersion) + '</span></p>' +
+        '<button type="button" class="btn btn-primary" data-action="check-updates" ' +
+          'style="margin-top:10px">شيّك على تحديثات رفاعي</button>' +
+      '</div></div>' +
       '<div class="card glass"><div class="profile-head"><div class="avatar">' + esc(initial) + '</div>' +
         '<div><strong>' + esc(p.name || 'من غير اسم') + '</strong>' +
         (p.title ? '<div class="muted">' + esc(p.title) + '</div>' : '') +
@@ -810,7 +831,7 @@
         '<p class="muted" style="line-height:1.7">لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. ' +
         'الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. ' +
         'استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.</p>' +
-        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.3</p></div>';
+        '<p class="muted" style="margin-top:10px">CyberLab Phone v1.4</p></div>';
   }
 
   function renderView() {
@@ -1193,6 +1214,14 @@
         state.settings.graphics = btn.dataset.graphics;
         save(); applyScene(); renderSettings();
         toast('الجرافيك بقى ' + btn.dataset.graphics);
+        break;
+      case 'check-updates':
+        if (window.AndroidBridge && window.AndroidBridge.checkForUpdates) {
+          toast('بشيّك على GitHub…');
+          window.AndroidBridge.checkForUpdates();
+        } else {
+          toast('التحديثات التلقائية شغالة في تطبيق الفون بس');
+        }
         break;
       case 'save-profile':
         state.profile = { name: $('profileName').value.trim(),

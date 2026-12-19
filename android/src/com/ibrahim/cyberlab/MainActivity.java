@@ -14,10 +14,14 @@ import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 
 import java.io.BufferedReader;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+
+import android.content.SharedPreferences;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -43,7 +47,24 @@ import javax.crypto.spec.SecretKeySpec;
 public class MainActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
+
+    /* --- Live sync: the web UI updates itself from the public repo ---
+       Ibrahim talks to Rafai in chat, Rafai pushes a new web version to
+       GitHub, and the app downloads it on next open. No reinstall.
+       Only files from this exact repo are ever fetched, the previous
+       version is kept until the new one validates, and user data
+       (localStorage) is migrated once and then untouched. */
+    private static final String UPDATE_BASE =
+            "https://raw.githubusercontent.com/ibrahim-m-elsamahy/cyberlab/main/";
+    private static final String BUNDLED_WEB_VERSION = "1.4.0";
+    private static final String[] WEB_FILES = {
+            "index.html", "css/styles.css", "js/logic.js",
+            "js/app.js", "icon.svg", "manifest.json"
+    };
+
     private WebView webView;
+    private boolean migrationPending = false;
+    private boolean updateCheckRunning = false;
     private ValueCallback<Uri[]> fileChooserCallback;
 
     @Override
@@ -74,6 +95,25 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (migrationPending && url != null
+                        && url.startsWith("file:///android_asset/")) {
+                    migrationPending = false;
+                    view.evaluateJavascript(
+                            "(function(){try{return localStorage.getItem('cyberLabPhone.v1')||'';}"
+                                    + "catch(e){return '';}})()",
+                            new ValueCallback<String>() {
+                                @Override
+                                public void onReceiveValue(String value) {
+                                    saveMigratedData(value);
+                                    loadWebUi();
+                                }
+                            });
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
@@ -114,12 +154,20 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
-
-        if (savedInstanceState != null) {
+        ensureWebUi();
+        SharedPreferences prefs = getSharedPreferences("cyberlab", MODE_PRIVATE);
+        if (!prefs.getBoolean("data_migrated", false)) {
+            // One-time: read the old origin's localStorage, then switch
+            // to the updatable web folder. Data itself never leaves
+            // the phone.
+            migrationPending = true;
+            webView.loadUrl("file:///android_asset/index.html");
+        } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl("file:///android_asset/index.html");
+            loadWebUi();
         }
+        checkForWebUpdate(false);
     }
 
     private boolean handleUrl(Uri uri) {
@@ -127,7 +175,7 @@ public class MainActivity extends Activity {
             return false;
         }
         String url = uri.toString();
-        if (url.startsWith("file:///android_asset/")) {
+        if (url.startsWith("file://")) {
             return false;
         }
         String scheme = uri.getScheme();
@@ -198,6 +246,202 @@ public class MainActivity extends Activity {
      * PBKDF2-HMAC-SHA256 derived key (150k iterations). The password
      * is only ever used in memory here and is never stored.
      */
+    /* ---------- live sync engine ---------- */
+
+    private File webDir() {
+        return new File(getFilesDir(), "web");
+    }
+
+    private void ensureWebUi() {
+        File index = new File(webDir(), "index.html");
+        if (index.exists()) {
+            return;
+        }
+        for (String name : WEB_FILES) {
+            try {
+                InputStream in = getAssets().open(name);
+                File out = new File(webDir(), name);
+                if (out.getParentFile() != null) {
+                    out.getParentFile().mkdirs();
+                }
+                FileOutputStream fos = new FileOutputStream(out);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    fos.write(buf, 0, n);
+                }
+                fos.close();
+                in.close();
+            } catch (Exception ignored) {
+                // Bundled copy is best-effort; update check can refill.
+            }
+        }
+        getSharedPreferences("cyberlab", MODE_PRIVATE).edit()
+                .putString("web_version", BUNDLED_WEB_VERSION).apply();
+    }
+
+    private void loadWebUi() {
+        File index = new File(webDir(), "index.html");
+        if (index.exists()) {
+            webView.loadUrl("file://" + index.getAbsolutePath());
+        } else {
+            webView.loadUrl("file:///android_asset/index.html");
+        }
+    }
+
+    private void saveMigratedData(String jsValue) {
+        try {
+            String data = "";
+            if (jsValue != null && jsValue.length() > 2
+                    && !"null".equals(jsValue)) {
+                // evaluateJavascript returns a JSON-quoted string.
+                data = new org.json.JSONTokener(jsValue).nextValue().toString();
+            }
+            File out = new File(getFilesDir(), "migrated-data.json");
+            FileOutputStream fos = new FileOutputStream(out);
+            fos.write(data.getBytes(StandardCharsets.UTF_8));
+            fos.close();
+        } catch (Exception ignored) {
+            // No old data: fresh start is fine.
+        }
+        getSharedPreferences("cyberlab", MODE_PRIVATE).edit()
+                .putBoolean("data_migrated", true).apply();
+    }
+
+    private String fetchText(String url) throws Exception {
+        HttpURLConnection conn =
+                (HttpURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("Cache-Control", "no-cache");
+        try {
+            if (conn.getResponseCode() != 200) {
+                throw new Exception("HTTP " + conn.getResponseCode());
+            }
+            BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    conn.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            reader.close();
+            return sb.toString();
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private void writeText(File file, String text) throws Exception {
+        if (file.getParentFile() != null) {
+            file.getParentFile().mkdirs();
+        }
+        FileOutputStream fos = new FileOutputStream(file);
+        fos.write(text.getBytes(StandardCharsets.UTF_8));
+        fos.close();
+    }
+
+    private void deleteRecursive(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] kids = file.listFiles();
+        if (kids != null) {
+            for (File kid : kids) {
+                deleteRecursive(kid);
+            }
+        }
+        file.delete();
+    }
+
+    /** Check GitHub for a newer web UI; swap it in atomically. */
+    private void checkForWebUpdate(final boolean manual) {
+        if (updateCheckRunning) {
+            return;
+        }
+        updateCheckRunning = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String message = null;
+                boolean updated = false;
+                try {
+                    String manifest = fetchText(UPDATE_BASE
+                            + "update.json?t=" + System.currentTimeMillis());
+                    JSONObject info = new JSONObject(manifest);
+                    String remote = info.optString("version", "");
+                    String notes = info.optString("notes", "");
+                    SharedPreferences prefs =
+                            getSharedPreferences("cyberlab", MODE_PRIVATE);
+                    String current = prefs.getString(
+                            "web_version", BUNDLED_WEB_VERSION);
+                    if (remote.isEmpty() || remote.equals(current)) {
+                        if (manual) {
+                            message = "انت على آخر نسخة (" + current + ") ✅";
+                        }
+                    } else {
+                        File staging = new File(getFilesDir(), "web_new");
+                        deleteRecursive(staging);
+                        for (String name : WEB_FILES) {
+                            String body = fetchText(UPDATE_BASE + name
+                                    + "?t=" + System.currentTimeMillis());
+                            if (body.length() < 50) {
+                                throw new Exception("short file " + name);
+                            }
+                            writeText(new File(staging, name), body);
+                        }
+                        BufferedReader idxReader = new BufferedReader(
+                                new InputStreamReader(new FileInputStream(
+                                        new File(staging, "index.html")),
+                                        StandardCharsets.UTF_8));
+                        StringBuilder idxSb = new StringBuilder();
+                        String idxLine;
+                        while ((idxLine = idxReader.readLine()) != null) {
+                            idxSb.append(idxLine);
+                        }
+                        idxReader.close();
+                        if (!idxSb.toString().contains("CyberLab")) {
+                            throw new Exception("bad index");
+                        }
+                        File old = new File(getFilesDir(), "web_old");
+                        deleteRecursive(old);
+                        webDir().renameTo(old);
+                        if (!staging.renameTo(webDir())) {
+                            old.renameTo(webDir());
+                            throw new Exception("swap failed");
+                        }
+                        deleteRecursive(old);
+                        prefs.edit().putString("web_version", remote).apply();
+                        updated = true;
+                        message = "وصل تحديث جديد من رفاعي 🎉 نسخة " + remote
+                                + (notes.isEmpty() ? "" : "\n" + notes);
+                    }
+                } catch (Exception e) {
+                    if (manual) {
+                        message = "مش قادر أوصل لـ GitHub دلوقت، "
+                                + "اتأكد من النت وجرّب تاني";
+                    }
+                }
+                updateCheckRunning = false;
+                final String fMessage = message;
+                final boolean fUpdated = updated;
+                if (fMessage != null) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, fMessage,
+                                    Toast.LENGTH_LONG).show();
+                            if (fUpdated) {
+                                loadWebUi();
+                            }
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+
     public class AndroidBridge {
 
         @JavascriptInterface
@@ -331,6 +575,39 @@ public class MainActivity extends Activity {
                     });
                 }
             }).start();
+        }
+
+
+        @JavascriptInterface
+        public String getWebVersion() {
+            return getSharedPreferences("cyberlab", MODE_PRIVATE)
+                    .getString("web_version", BUNDLED_WEB_VERSION);
+        }
+
+        @JavascriptInterface
+        public void checkForUpdates() {
+            checkForWebUpdate(true);
+        }
+
+        @JavascriptInterface
+        public String getMigratedData() {
+            try {
+                File in = new File(getFilesDir(), "migrated-data.json");
+                if (!in.exists()) {
+                    return "";
+                }
+                BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        new FileInputStream(in), StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+                reader.close();
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         private SecretKeySpec deriveKey(String password, byte[] salt) throws Exception {
