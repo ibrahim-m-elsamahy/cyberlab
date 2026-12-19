@@ -2273,6 +2273,172 @@
     });
   }
 
+
+  /* ---------- account progress sync + local backup (v2.12.0) ----------
+     Only learning progress is portable. VaultX, passwords, secrets and
+     the laptop-link token are deliberately excluded by allowlist. */
+  var PROGRESS_SETTING_FLAGS = ['linuxMachineV1', 'famousAttacksV1', 'ctfV1',
+    'defenseV1', 'toolsV1', 'ccnaV1', 'msfV1', 'burpV1', 'badgesV1',
+    'commandsV29', 'famousV210', 'famousLabMapV211'];
+  function cloneJson(x) { return JSON.parse(JSON.stringify(x)); }
+  function cleanStep(st) {
+    st = st || {};
+    return { id: String(st.id || ''), playbook: String(st.playbook || ''),
+      title: String(st.title || ''), cmd: String(st.cmd || ''),
+      expect: String(st.expect || ''), done: !!st.done,
+      note: String(st.note || '') };
+  }
+  function cleanMachine(m) {
+    m = m || {};
+    return { id: String(m.id || ''), name: String(m.name || ''),
+      ip: String(m.ip || ''), os: String(m.os || ''),
+      difficulty: String(m.difficulty || ''), status: String(m.status || 'todo'),
+      notes: String(m.notes || ''),
+      services: (Array.isArray(m.services) ? m.services : []).map(function (svc) {
+        svc = svc || {};
+        return { port: Number(svc.port) || 0,
+          protocol: String(svc.protocol || 'tcp'),
+          service: String(svc.service || ''), version: String(svc.version || '') };
+      }).filter(function (svc) { return svc.port > 0; }),
+      steps: (Array.isArray(m.steps) ? m.steps : []).map(cleanStep),
+      createdAt: Number(m.createdAt) || 0 };
+  }
+  function cleanSettings(settings) {
+    settings = settings || {};
+    var out = { theme: String(settings.theme || 'matrix'),
+      graphics: String(settings.graphics || 'balanced'),
+      lang: settings.lang === 'en' ? 'en' : 'ar',
+      ctfSolved: (Array.isArray(settings.ctfSolved) ? settings.ctfSolved : [])
+        .filter(function (x) { return typeof x === 'string'; }) };
+    PROGRESS_SETTING_FLAGS.forEach(function (k) { out[k] = !!settings[k]; });
+    return out;
+  }
+  function buildProgressData(state, updatedAt) {
+    state = state || {};
+    var machines = (Array.isArray(state.machines) ? state.machines : [])
+      .map(cleanMachine).filter(function (m) { return m.id; });
+    var profile = state.profile || {};
+    return { schema: 'cyberlab-progress', version: 1,
+      updated_at: updatedAt || new Date().toISOString(),
+      profile: { name: String(profile.name || ''),
+        title: String(profile.title || ''), bio: String(profile.bio || '') },
+      settings: cleanSettings(state.settings),
+      machines: machines,
+      machineOrder: machines.map(function (m) { return m.id; }) };
+  }
+  function normalizeProgressData(input) {
+    if (!input || typeof input !== 'object') return null;
+    var data = input;
+    if (input.schema === 'cyberlab-backup') data = input.data;
+    if (!data || typeof data !== 'object' || !Array.isArray(data.machines)) {
+      return null;
+    }
+    if (data.schema && data.schema !== 'cyberlab-progress') return null;
+    var progress = buildProgressData(data, data.updated_at || input.exported_at);
+    if (!progress.machines.length && data.machines.length) return null;
+    if (Array.isArray(data.machineOrder)) {
+      var known = {};
+      progress.machines.forEach(function (m) { known[m.id] = true; });
+      var order = data.machineOrder.filter(function (id) { return known[id]; });
+      progress.machines.forEach(function (m) {
+        if (order.indexOf(m.id) === -1) order.push(m.id);
+      });
+      progress.machineOrder = order;
+      progress.machines.sort(function (a, b) {
+        return order.indexOf(a.id) - order.indexOf(b.id);
+      });
+    }
+    return progress;
+  }
+  function buildBackup(state, exportedAt) {
+    var at = exportedAt || new Date().toISOString();
+    return { schema: 'cyberlab-backup', version: 1, exported_at: at,
+      data: buildProgressData(state, at) };
+  }
+  function parseBackup(input) { return normalizeProgressData(input); }
+  function stepKey(st) {
+    return st.playbook + '\u0001' + st.title + '\u0001' + st.cmd;
+  }
+  function mergeSteps(primary, secondary) {
+    var used = {}, out = [];
+    function findMatch(want, pool) {
+      var found = -1;
+      pool.forEach(function (st, i) {
+        if (found !== -1 || used[i]) return;
+        if (want.id && st.id === want.id) found = i;
+      });
+      if (found !== -1) return found;
+      pool.forEach(function (st, i) {
+        if (found !== -1 || used[i]) return;
+        if (stepKey(st) === stepKey(want)) found = i;
+      });
+      if (found !== -1) return found;
+      pool.forEach(function (st, i) {
+        if (found !== -1 || used[i]) return;
+        if (st.playbook === want.playbook && st.title === want.title) found = i;
+      });
+      return found;
+    }
+    primary.forEach(function (st) {
+      var copy = cloneJson(st);
+      var at = findMatch(st, secondary);
+      if (at !== -1) {
+        used[at] = true;
+        copy.done = !!copy.done || !!secondary[at].done;
+        if (!copy.note) copy.note = secondary[at].note;
+      }
+      out.push(copy);
+    });
+    secondary.forEach(function (st, i) {
+      if (!used[i]) out.push(cloneJson(st));
+    });
+    return out;
+  }
+  function mergeMachine(primary, secondary) {
+    var out = cloneJson(primary);
+    ['name', 'ip', 'os', 'difficulty', 'status', 'notes'].forEach(function (k) {
+      if (!out[k] && secondary[k]) out[k] = secondary[k];
+    });
+    if (!out.services.length) out.services = cloneJson(secondary.services);
+    out.steps = mergeSteps(primary.steps, secondary.steps);
+    out.createdAt = Math.min(primary.createdAt || secondary.createdAt || 0,
+      secondary.createdAt || primary.createdAt || 0);
+    return out;
+  }
+  function mergeProgressData(a, b, nowIso) {
+    var left = normalizeProgressData(a), right = normalizeProgressData(b);
+    if (!left) return right ? cloneJson(right) : null;
+    if (!right) return cloneJson(left);
+    var leftTime = Date.parse(left.updated_at || '') || 0;
+    var rightTime = Date.parse(right.updated_at || '') || 0;
+    var newest = rightTime > leftTime ? right : left;
+    var older = newest === right ? left : right;
+    var byId = {};
+    older.machines.forEach(function (m) { byId[m.id] = m; });
+    var machines = newest.machines.map(function (m) {
+      return byId[m.id] ? mergeMachine(m, byId[m.id]) : cloneJson(m);
+    });
+    var seen = {};
+    machines.forEach(function (m) { seen[m.id] = true; });
+    older.machines.forEach(function (m) {
+      if (!seen[m.id]) machines.push(cloneJson(m));
+    });
+    var settings = cloneJson(newest.settings);
+    PROGRESS_SETTING_FLAGS.forEach(function (k) {
+      settings[k] = !!newest.settings[k] || !!older.settings[k];
+    });
+    settings.ctfSolved = Array.from(new Set(
+      (newest.settings.ctfSolved || []).concat(older.settings.ctfSolved || [])));
+    var profile = cloneJson(newest.profile);
+    ['name', 'title', 'bio'].forEach(function (k) {
+      if (!profile[k]) profile[k] = older.profile[k] || '';
+    });
+    return { schema: 'cyberlab-progress', version: 1,
+      updated_at: nowIso || new Date(Math.max(leftTime, rightTime) || Date.now()).toISOString(),
+      profile: profile, settings: settings, machines: machines,
+      machineOrder: machines.map(function (m) { return m.id; }) };
+  }
+
   var api = {
     PLAYBOOKS: PLAYBOOKS, playbooksFor: playbooksFor, fillIp: fillIp,
     assessService: assessService, assessServices: assessServices,
@@ -2289,7 +2455,11 @@
     MSF_PLAYBOOKS: MSF_PLAYBOOKS,
     BURP_PLAYBOOKS: BURP_PLAYBOOKS,
     EXTRA_I18N: EXTRA_I18N, CTF_HELP_STEPS: CTF_HELP_STEPS,
-    TOOLS_CMD_STEPS: TOOLS_CMD_STEPS
+    TOOLS_CMD_STEPS: TOOLS_CMD_STEPS,
+    buildProgressData: buildProgressData,
+    normalizeProgressData: normalizeProgressData,
+    mergeProgressData: mergeProgressData,
+    buildBackup: buildBackup, parseBackup: parseBackup
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CLLogic = api;

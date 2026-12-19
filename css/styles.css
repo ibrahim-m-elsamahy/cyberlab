@@ -750,3 +750,20 @@ body[data-theme="amber"] .particle{border-radius:1px}
 .contact-icon svg{width:25px;height:25px;display:block}
 .drawer-foot{margin-top:0}
 .contact-card p{margin-bottom:0}
+
+/* v2.12.0 account + progress sync */
+.account-card .account-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.account-card .account-actions .btn{flex:1 1 150px}
+.account-message{border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);
+  border-radius:14px;padding:11px 13px;line-height:1.65}
+.account-note{margin-top:11px;line-height:1.65}
+.drawer-account{width:100%;display:flex;align-items:center;gap:11px;text-align:start;
+  margin:12px 0 10px;padding:12px 13px;border-radius:16px;cursor:pointer;
+  color:var(--text);background:var(--glass);border:1px solid var(--border);
+  font-family:inherit}
+.drawer-account:active{transform:scale(.98)}
+.drawer-account-icon{font-size:1.35rem;flex:0 0 auto}
+.drawer-account-text{display:flex;flex-direction:column;min-width:0;gap:2px}
+.drawer-account-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer-account-text span{color:var(--muted);font-size:.8rem;line-height:1.45}

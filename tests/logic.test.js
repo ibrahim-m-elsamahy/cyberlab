@@ -300,3 +300,74 @@ test('v2.11 lab maps: all 34 attacks, 19 practical / 7 room / 8 simulation', () 
   /* progress untouched: still 168 stored steps, maps are not steps */
   assert.equal(flat(L.FAMOUS_ATTACKS).length, 168);
 });
+
+test('v2.12 progress backup excludes vault, link token and secrets', () => {
+  const state = {
+    profile: { name: 'Ibrahim', title: 'Cyber', bio: '' },
+    settings: { theme: 'kali', graphics: 'high', lang: 'en',
+      ctfSolved: ['b64'], burpV1: true,
+      link: { host: '192.168.1.20', token: 'LINK-SECRET' } },
+    machines: [{ id: 'linux', name: 'Linux', ip: '', os: 'Linux',
+      difficulty: 'x', status: 'doing', notes: 'note', services: [],
+      steps: [{ id: 's1', playbook: 'P', title: 'T', cmd: 'id',
+        expect: '', done: true, note: 'done note' }], createdAt: 1 }],
+    vault: { verifier: { data: 'VAULT-SECRET' },
+      notes: [{ id: 'n1', data: 'VAULT-NOTE' }], count: 1 }
+  };
+  const backup = L.buildBackup(state, '2026-12-19T08:00:00.000Z');
+  const text = JSON.stringify(backup);
+  assert.equal(backup.schema, 'cyberlab-backup');
+  assert.ok(!text.includes('LINK-SECRET'), 'link token excluded');
+  assert.ok(!text.includes('VAULT-SECRET'), 'vault verifier excluded');
+  assert.ok(!text.includes('VAULT-NOTE'), 'vault notes excluded');
+  assert.ok(!text.includes('"vault"'), 'no vault key at all');
+  assert.ok(!text.includes('"link"'), 'no link settings at all');
+  const parsed = L.parseBackup(backup);
+  assert.equal(parsed.machines[0].steps[0].done, true);
+  assert.deepEqual(parsed.settings.ctfSolved, ['b64']);
+  assert.equal(L.parseBackup({ hello: 'world' }), null);
+  assert.equal(L.parseBackup('nope'), null);
+  /* legacy full-state backups are accepted but stripped on import */
+  const legacy = L.parseBackup(state);
+  assert.ok(legacy && !JSON.stringify(legacy).includes('LINK-SECRET'));
+  assert.ok(legacy && !JSON.stringify(legacy).includes('VAULT'));
+});
+
+test('v2.12 progress merge unions done steps and keeps newest fields', () => {
+  const base = (at, doneA, doneB, theme, ctf, order) => ({
+    schema: 'cyberlab-progress', version: 1, updated_at: at,
+    profile: { name: 'Ibrahim', title: '', bio: '' },
+    settings: { theme, graphics: 'balanced', lang: 'ar', ctfSolved: ctf },
+    machines: order.map(id => ({ id, name: id, ip: '', os: '',
+      difficulty: '', status: 'todo', notes: id === 'm1' ? theme : '',
+      services: [], createdAt: 1,
+      steps: id === 'm1' ? [
+        { id: 'a', playbook: 'P', title: 'A', cmd: 'a', expect: '',
+          done: doneA, note: doneA ? 'local note' : '' },
+        { id: 'b', playbook: 'P', title: 'B', cmd: 'b', expect: '',
+          done: doneB, note: '' },
+        ...(doneA ? [{ id: 'custom', playbook: 'Mine', title: 'Custom',
+          cmd: 'whoami', expect: '', done: false, note: '' }] : [])
+      ] : [] })),
+    machineOrder: order
+  });
+  const local = base('2026-12-19T08:00:00.000Z', true, false,
+    'matrix', ['b64'], ['m1', 'm2']);
+  const remote = base('2026-12-19T09:00:00.000Z', false, true,
+    'kali', ['hex'], ['m2', 'm1']);
+  const merged = L.mergeProgressData(local, remote,
+    '2026-12-19T10:00:00.000Z');
+  assert.deepEqual(merged.machineOrder, ['m2', 'm1'],
+    'newest machine order wins');
+  assert.equal(merged.settings.theme, 'kali', 'newest settings win');
+  assert.deepEqual([...merged.settings.ctfSolved].sort(), ['b64', 'hex'],
+    'CTF progress unions');
+  const m1 = merged.machines.find(m => m.id === 'm1');
+  assert.equal(m1.steps.find(s => s.id === 'a').done, true,
+    'local done step never lost');
+  assert.equal(m1.steps.find(s => s.id === 'b').done, true,
+    'remote done step kept');
+  assert.equal(m1.steps.find(s => s.id === 'a').note, 'local note');
+  assert.ok(m1.steps.some(s => s.id === 'custom'), 'custom step preserved');
+  assert.equal(merged.updated_at, '2026-12-19T10:00:00.000Z');
+});

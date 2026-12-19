@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.11.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.12.0 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -7,6 +7,11 @@
   'use strict';
   var L = window.CLLogic;
   var KEY = 'cyberLabPhone.v1';
+  var AUTH_KEY = 'cyberLabAuth.v1';
+  /* Supabase project settings (public client values only). Fill these two
+     after creating the project; never put a service_role key here. */
+  var SUPABASE_URL = '';
+  var SUPABASE_ANON_KEY = '';
   var VIEWS = [
     { id: 'dashboard', label: 'الرئيسية', icon: '⌂', sub: 'اللاب والفحص والخزنة في نظرة واحدة' },
     { id: 'machines', label: 'اللاب', icon: '▦', sub: 'الماشينز وخطوات الهجوم والتقارير' },
@@ -399,9 +404,13 @@
     ctfHints: {} };
   var vaultSession = { password: null, notes: null, timer: null };
 
+  var suppressSyncSchedule = false;
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch (e) { toast('مش قادر أحفظ على الجهاز، المساحة ممكن تكون مليانة'); }
+    catch (e) { toast(currentLang() === 'en'
+      ? 'Could not save on this device; storage may be full'
+      : 'مش قادر أحفظ على الجهاز، المساحة ممكن تكون مليانة'); }
+    if (!suppressSyncSchedule) scheduleSync();
   }
   function $(id) { return document.getElementById(id); }
   function machineById(id) { return state.machines.find(function (m) { return m.id === id; }); }
@@ -695,7 +704,7 @@
   Object.assign(I18N_EN, {"الدفاع والوقاية": "Defense and prevention", "حدّث الخدمات القديمة واقفل أي بورت مش محتاجه.": "Update old services and close any port you do not need.", "استخدم كلمات مرور قوية وعطّل الدخول الافتراضي والمجهول.": "Use strong passwords and disable default and anonymous logins.", "شغّل الخدمات المشفرة بس (SSH/HTTPS بدل Telnet/FTP/HTTP).": "Run encrypted services only (SSH/HTTPS instead of Telnet/FTP/HTTP).", "راجع صلاحيات المشاركات وقواعد البيانات وما تعرضهاش على الشبكة.": "Review share and database permissions and do not expose them to the network."});
   Object.assign(I18N_EN, {"استخدم كلمات مرور قوية وعطّل الدخول الافتراضي وAnonymous.": "Use strong passwords and disable default and anonymous logins."});
   Object.assign(I18N_EN, {"اللاب والفحص والخزنة في نظرة واحدة": "Lab, scanning and vault at a glance", "+ ماشين": "+ Machine", "أهلًا": "Welcome", "اللاب والفحص والخزنة المشفرة في برنامج واحد.": "Lab, scanning and the encrypted vault in one app.", "اشتغل بس على ماشينز وشبكات بتاعتك أو مصرح لك تختبرها.": "Only work on machines and networks you own or are authorized to test.", "خطواتك": "your steps", "خلصتها": "completed", "من خطواتك": "of your steps", "ملاحظة": "notes", "لسه ما اتعملتش": "not created yet", "مفتوحة دلوقت": "open now", "مقفولة وآمنة": "locked and safe", "أوامر جاهزة": "Ready commands", "في مكتبة الأوامر": "in the commands library", "ماشينزك بترتيبك": "Latest machines you worked on", "لسه مفيش ماشينز.": "No machines yet.", "ضيف أول ماشين": "Add your first machine", "من غير IP": "No IP", "خدمة": "services", "مخاطر": "Risk", "خطوات": "Steps", "افتح الماشين": "Open machine", "التقرير": "Report", "تقدم خطوات الهجوم": "Attack steps progress", "ماشين جديدة": "New machine", "افحص شبكة": "Scan a network"});
-  Object.assign(I18N_EN, {"الماشينز وخطوات الهجوم والتقارير": "Machines, attack steps and reports", "تحليل فحص Nmap وربط اللاب": "Nmap scan analysis and laptop link", "أوامر جاهزة للنسخ": "Ready-to-copy commands", "ملاحظاتك مشفرة بـAES-256": "Your notes encrypted with AES-256", "البروفايل والمظهر والبيانات": "Profile, appearance and data", "البرنامج ده اتعمل وبيتطوّر مع رفاعي. كلّمه في الشات وقولّه يضيف أو يعدّل، والتحديث هيوصلك هنا لوحده من غير ما تثبّت حاجة من جديد.": "This app was built and is developed with Refaey. Talk to him in chat and tell him what to add or change; the update will arrive here automatically with nothing to reinstall.", "نسخة الواجهة الحالية:": "Current interface version:", "شيّك على تحديثات رفاعي": "Check for Refaey updates", "اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.": "Choose the app language. Everything switches with it.", "من غير اسم": "No name", "الاسم (بيظهر في التقارير)": "Name (shown in reports)", "الـTitle": "Title", "الـBio": "Bio", "احفظ البروفايل": "Save profile", "الألوان والجرافيك": "Colors and graphics", "اختار ثيم سايبر على ذوقك، والجرافيك يدوي Low / Balanced / High بس — مفيش Auto. نفس المشهد في كل مستوى، وعلى Low أهدى وأخف عشان الفون ما يسخنش.": "Pick a cyber theme. Graphics are manual Low / Balanced / High only, no Auto. Same scene at every level; Low is calmer and lighter so the phone stays cool.", "أخف وأهدى": "Lighter and calmer", "حركة كاملة": "Full motion", "بياناتك على الفون ده": "Your data on this phone", "الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. صدّر نسخة JSON قبل ما تغيّر فون.": "Machines and steps are stored locally, and vault notes are encrypted. Export a JSON backup before changing phones.", "تصدير نسخة احتياطية JSON": "Export JSON backup", "استيراد نسخة JSON": "Import JSON backup", "Reset كل البيانات": "Reset all data", "عن CyberLab": "About CyberLab", "لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.": "Lab + network scanning + encrypted vault in one app that works offline. Scanning here analyzes the Nmap result from your laptop, and direct laptop scanning is built in. Only use it on devices and networks you own or are authorized to test.", "خدمة مفتوحة": "open services", "حوّله لماشين في اللاب بخطوات هجوم جاهزة": "Convert to a lab machine with ready attack steps", "فحص الشبكة يدوي (NetScope)": "Manual network scan (NetScope)", "على اللاب شغّل Nmap على شبكتك أو ماشين اللاب بتاعتك وطلّع النتيجة XML، وبعدين الصقها أو ارفعها هنا. البرنامج هيحلّل الخدمات والمخاطر ويحوّل كل جهاز لماشين بخطوات جاهزة.": "On your laptop, run Nmap against your network or lab machine and export XML, then paste or upload it here. The app analyzes services and risks and turns each host into a machine with ready steps.", "نتيجة الفحص XML": "Scan result XML", "الصق محتوى scan.xml هنا…": "Paste scan.xml content here…", "حلّل النتيجة": "Analyze result", "ارفع ملف scan.xml": "Upload scan.xml file", "جرّب بنتيجة جاهزة (Metasploitable)": "Try a sample result (Metasploitable)", "افحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "Only scan devices and networks you own or are officially authorized to test.", "🔗 ربط اللاب (مباشرة على الواي فاي)": "🔗 Laptop link (direct over Wi-Fi)", "شغّل أداة": "Run the", "على اللاب (نفس الواي فاي بتاع الفون)، وحط عنوان اللاب وكود الربط اللي هيظهروا عندك، وبعدين افحص من هنا على طول والنتيجة هتتحلّل لوحدها.": "tool on your laptop (same Wi-Fi as the phone), enter the laptop address and link code shown there, then scan from here and the result is analyzed automatically.", "عنوان اللاب": "Laptop address", "كود الربط": "Link code", "الهدف (IP أو شبكة اللاب بتاعتك)": "Target (your lab IP or network)", "نوع الفحص": "Scan type", "سريع — أهم 100 بورت + الخدمات": "Quick — top 100 ports + services", "كامل — خدمات + نظام التشغيل": "Full — services + OS detection", "اكتشاف أجهزة بس": "Host discovery only", "⏳ اللاب بيفحص دلوقت…": "⏳ Laptop is scanning…", "افحص من اللاب دلوقت": "Scan from laptop now", "اختبر الاتصال باللاب": "Test laptop connection", "هات آخر فحص من اللاب": "Fetch last laptop scan", "الربط على الشبكة المحلية بس وبكود، وافحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "The link is local-network only with a code. Only scan devices and networks you own or are officially authorized to test.", "اعمل خزنتك المشفرة": "Create your encrypted vault", "ملاحظاتك وتقاريرك هتتشفر بـAES-256 وكلمة مرورك بس هي اللي تفتحها. كلمة المرور مش بتتخزن في أي حتة، فلو نسيتها البيانات مش هترجع.": "Your notes and reports are encrypted with AES-256 and only your password opens them. The password is stored nowhere, so if you forget it the data cannot be recovered.", "كلمة مرور الخزنة": "Vault password", "8 حروف على الأقل": "At least 8 characters", "كررها": "Repeat it", "اعمل الخزنة": "Create vault", "الخزنة مقفولة": "Vault is locked", "فيها": "It contains", "ملاحظة مشفرة.": "encrypted notes.", "كلمة المرور": "Password", "افتح الخزنة": "Open vault", "صدّر نسخة مشفرة احتياطية": "Export encrypted backup", "🔓 الخزنة مفتوحة": "🔓 Vault is open", "هتتقفل لوحدها بعد 3 دقايق أو لو خرجت من التطبيق.": "It locks automatically after 3 minutes or when you leave the app.", "+ ملاحظة سرية": "+ Secret note", "نسخة مشفرة": "Encrypted backup", "اقفل دلوقت": "Lock now", "نسخ": "Copy", "الخزنة فاضية. ضيف أول ملاحظة سرية، أو احفظ تقرير ماشين جواها.": "The vault is empty. Add your first secret note, or save a machine report in it.", "الخزنة اتفتحت": "Vault opened", "الخزنة اتقفلت": "Vault locked", "من غير ماشين (TARGET_IP)": "No machine (TARGET_IP)", "ابحث عن أمر أو أداة…": "Search for a command or tool…", "بحث في الأوامر": "Search commands", "حط IP ماشين في الأوامر": "Put a machine IP in commands", "مفيش أوامر مطابقة.": "No matching commands.", "ابحث باسم الماشين أو الـIP…": "Search by machine name or IP…", "بحث في الماشينز": "Search machines", "+ ماشين جديدة": "+ New machine", "مفيش ماشينز مطابقة هنا.": "No matching machines here.", "لسه مفيش خدمات. استورد نتيجة فحص من قسم الفحص أو عدّل الماشين وضيفها يدويًا.": "No services yet. Import a scan result from the Scan section or edit the machine and add them manually.", "إكمال خطوة": "Complete step", "النتيجة المتوقعة:": "Expected result:", "ملاحظتي:": "My note:", "ملاحظة": "Note", "حذف الخطوة": "Delete step", "→ كل الماشينز": "→ All machines", "خلصت": "Completed", "من": "of", "خطوة": "steps", "طلّع التقرير": "Generate report", "ولّد خطوات من الخدمات": "Generate steps from services", "الخدمات والمخاطر": "Services and risks", "ابحث في الأوامر والخطوات…": "Search commands and steps…", "بحث في الخطوات": "Search steps", "لسه مفيش خطوات.": "No steps yet.", "+ خطوة من عندي": "+ Add my own step", "نقطة": "points", "العلم": "Flag", "سلّم العلم": "Submit flag", "📘 دليل المبتدئين": "📘 Beginner guide", "أول مرة تستخدم Linux؟ الدليل ده بيعرّفك على التيرمينال والأوامر من الصفر قبل ما تبدأ الأقسام.": "First time using Linux? This guide introduces the terminal and commands from zero before you start the sections.", "اقفل الدليل": "Close guide", "افتح الدليل وابدأ": "Open the guide and start", "🏁 نقاطك:": "🏁 Your score:", "حليت": "Solved", "تحدية": "challenges"});
+  Object.assign(I18N_EN, {"الماشينز وخطوات الهجوم والتقارير": "Machines, attack steps and reports", "تحليل فحص Nmap وربط اللاب": "Nmap scan analysis and laptop link", "أوامر جاهزة للنسخ": "Ready-to-copy commands", "ملاحظاتك مشفرة بـAES-256": "Your notes encrypted with AES-256", "البروفايل والمظهر والبيانات": "Profile, appearance and data", "البرنامج ده اتعمل وبيتطوّر مع رفاعي. كلّمه في الشات وقولّه يضيف أو يعدّل، والتحديث هيوصلك هنا لوحده من غير ما تثبّت حاجة من جديد.": "This app was built and is developed with Refaey. Talk to him in chat and tell him what to add or change; the update will arrive here automatically with nothing to reinstall.", "نسخة الواجهة الحالية:": "Current interface version:", "شيّك على تحديثات رفاعي": "Check for Refaey updates", "اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.": "Choose the app language. Everything switches with it.", "من غير اسم": "No name", "الاسم (بيظهر في التقارير)": "Name (shown in reports)", "الـTitle": "Title", "الـBio": "Bio", "احفظ البروفايل": "Save profile", "الألوان والجرافيك": "Colors and graphics", "اختار ثيم سايبر على ذوقك، والجرافيك يدوي Low / Balanced / High بس — مفيش Auto. نفس المشهد في كل مستوى، وعلى Low أهدى وأخف عشان الفون ما يسخنش.": "Pick a cyber theme. Graphics are manual Low / Balanced / High only, no Auto. Same scene at every level; Low is calmer and lighter so the phone stays cool.", "أخف وأهدى": "Lighter and calmer", "حركة كاملة": "Full motion", "بياناتك على الفون ده": "Your data on this phone", "الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. صدّر نسخة JSON قبل ما تغيّر فون.": "Machines and steps are stored locally, and vault notes are encrypted. The backup contains progress only, with no vault or secrets.", "تصدير نسخة احتياطية JSON": "Export progress JSON", "استيراد نسخة JSON": "Import and merge progress", "Reset كل البيانات": "Reset all data", "عن CyberLab": "About CyberLab", "لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.": "Lab + network scanning + encrypted vault in one app that works offline. Scanning here analyzes the Nmap result from your laptop, and direct laptop scanning is built in. Only use it on devices and networks you own or are authorized to test.", "خدمة مفتوحة": "open services", "حوّله لماشين في اللاب بخطوات هجوم جاهزة": "Convert to a lab machine with ready attack steps", "فحص الشبكة يدوي (NetScope)": "Manual network scan (NetScope)", "على اللاب شغّل Nmap على شبكتك أو ماشين اللاب بتاعتك وطلّع النتيجة XML، وبعدين الصقها أو ارفعها هنا. البرنامج هيحلّل الخدمات والمخاطر ويحوّل كل جهاز لماشين بخطوات جاهزة.": "On your laptop, run Nmap against your network or lab machine and export XML, then paste or upload it here. The app analyzes services and risks and turns each host into a machine with ready steps.", "نتيجة الفحص XML": "Scan result XML", "الصق محتوى scan.xml هنا…": "Paste scan.xml content here…", "حلّل النتيجة": "Analyze result", "ارفع ملف scan.xml": "Upload scan.xml file", "جرّب بنتيجة جاهزة (Metasploitable)": "Try a sample result (Metasploitable)", "افحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "Only scan devices and networks you own or are officially authorized to test.", "🔗 ربط اللاب (مباشرة على الواي فاي)": "🔗 Laptop link (direct over Wi-Fi)", "شغّل أداة": "Run the", "على اللاب (نفس الواي فاي بتاع الفون)، وحط عنوان اللاب وكود الربط اللي هيظهروا عندك، وبعدين افحص من هنا على طول والنتيجة هتتحلّل لوحدها.": "tool on your laptop (same Wi-Fi as the phone), enter the laptop address and link code shown there, then scan from here and the result is analyzed automatically.", "عنوان اللاب": "Laptop address", "كود الربط": "Link code", "الهدف (IP أو شبكة اللاب بتاعتك)": "Target (your lab IP or network)", "نوع الفحص": "Scan type", "سريع — أهم 100 بورت + الخدمات": "Quick — top 100 ports + services", "كامل — خدمات + نظام التشغيل": "Full — services + OS detection", "اكتشاف أجهزة بس": "Host discovery only", "⏳ اللاب بيفحص دلوقت…": "⏳ Laptop is scanning…", "افحص من اللاب دلوقت": "Scan from laptop now", "اختبر الاتصال باللاب": "Test laptop connection", "هات آخر فحص من اللاب": "Fetch last laptop scan", "الربط على الشبكة المحلية بس وبكود، وافحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "The link is local-network only with a code. Only scan devices and networks you own or are officially authorized to test.", "اعمل خزنتك المشفرة": "Create your encrypted vault", "ملاحظاتك وتقاريرك هتتشفر بـAES-256 وكلمة مرورك بس هي اللي تفتحها. كلمة المرور مش بتتخزن في أي حتة، فلو نسيتها البيانات مش هترجع.": "Your notes and reports are encrypted with AES-256 and only your password opens them. The password is stored nowhere, so if you forget it the data cannot be recovered.", "كلمة مرور الخزنة": "Vault password", "8 حروف على الأقل": "At least 8 characters", "كررها": "Repeat it", "اعمل الخزنة": "Create vault", "الخزنة مقفولة": "Vault is locked", "فيها": "It contains", "ملاحظة مشفرة.": "encrypted notes.", "كلمة المرور": "Password", "افتح الخزنة": "Open vault", "صدّر نسخة مشفرة احتياطية": "Export encrypted backup", "🔓 الخزنة مفتوحة": "🔓 Vault is open", "هتتقفل لوحدها بعد 3 دقايق أو لو خرجت من التطبيق.": "It locks automatically after 3 minutes or when you leave the app.", "+ ملاحظة سرية": "+ Secret note", "نسخة مشفرة": "Encrypted backup", "اقفل دلوقت": "Lock now", "نسخ": "Copy", "الخزنة فاضية. ضيف أول ملاحظة سرية، أو احفظ تقرير ماشين جواها.": "The vault is empty. Add your first secret note, or save a machine report in it.", "الخزنة اتفتحت": "Vault opened", "الخزنة اتقفلت": "Vault locked", "من غير ماشين (TARGET_IP)": "No machine (TARGET_IP)", "ابحث عن أمر أو أداة…": "Search for a command or tool…", "بحث في الأوامر": "Search commands", "حط IP ماشين في الأوامر": "Put a machine IP in commands", "مفيش أوامر مطابقة.": "No matching commands.", "ابحث باسم الماشين أو الـIP…": "Search by machine name or IP…", "بحث في الماشينز": "Search machines", "+ ماشين جديدة": "+ New machine", "مفيش ماشينز مطابقة هنا.": "No matching machines here.", "لسه مفيش خدمات. استورد نتيجة فحص من قسم الفحص أو عدّل الماشين وضيفها يدويًا.": "No services yet. Import a scan result from the Scan section or edit the machine and add them manually.", "إكمال خطوة": "Complete step", "النتيجة المتوقعة:": "Expected result:", "ملاحظتي:": "My note:", "ملاحظة": "Note", "حذف الخطوة": "Delete step", "→ كل الماشينز": "→ All machines", "خلصت": "Completed", "من": "of", "خطوة": "steps", "طلّع التقرير": "Generate report", "ولّد خطوات من الخدمات": "Generate steps from services", "الخدمات والمخاطر": "Services and risks", "ابحث في الأوامر والخطوات…": "Search commands and steps…", "بحث في الخطوات": "Search steps", "لسه مفيش خطوات.": "No steps yet.", "+ خطوة من عندي": "+ Add my own step", "نقطة": "points", "العلم": "Flag", "سلّم العلم": "Submit flag", "📘 دليل المبتدئين": "📘 Beginner guide", "أول مرة تستخدم Linux؟ الدليل ده بيعرّفك على التيرمينال والأوامر من الصفر قبل ما تبدأ الأقسام.": "First time using Linux? This guide introduces the terminal and commands from zero before you start the sections.", "اقفل الدليل": "Close guide", "افتح الدليل وابدأ": "Open the guide and start", "🏁 نقاطك:": "🏁 Your score:", "حليت": "Solved", "تحدية": "challenges"});
   Object.assign(I18N_EN, {"استورد نتيجة Nmap وحلّل المخاطر": "Import an Nmap result and analyze risks", "مكتبة أوامر جاهزة للنسخ": "Ready-to-copy commands library", "ملاحظات وتقارير مشفرة بكلمة مرورك": "Notes and reports encrypted with your password", "البروفايل والبيانات": "Profile and data", "الماشين": "Machine", "الخدمات وخطوات الهجوم والتقرير": "Services, attack steps and report"});
   Object.assign(I18N_EN, {"DistCC بيقبل أوامر تنفيذ عن بعد من غير تحقق كفاية": "DistCC accepts remote command execution without enough authentication", "FTP من غير تشفير، وغالبًا بيقبل دخول Anonymous أو باسوردات ضعيفة": "FTP is unencrypted and often allows anonymous login or weak passwords", "HTTP من غير تشفير، شوف إصدار السيرفر والصفحات المتاحة": "HTTP is unencrypted; check the server version and available pages", "MySQL مكشوف على الشبكة، وغالبًا root من غير باسورد أو بباسورد ضعيف": "MySQL is exposed to the network, often with root having no or a weak password", "PostgreSQL مكشوف على الشبكة وبياناته الافتراضية ضعيفة": "PostgreSQL is exposed to the network with weak default credentials", "SMB مفتوح: مشاركات ملفات ومعلومات عن الجهاز، ولازم يتقفل من بره الشبكة": "SMB is open: file shares and host information; it must be blocked from outside the network", "SSH آمن نسبيًا، الخطر بس لو الباسوردات ضعيفة وقابلة للتخمين": "SSH is relatively safe; the risk is weak, guessable passwords", "Samba 3.0.x مصابة بثغرة usermap_script اللي بتدي root": "Samba 3.0.x is vulnerable to usermap_script, which gives root", "Telnet بيبعت كل حاجة من غير تشفير، بما فيها الباسوردات": "Telnet sends everything unencrypted, including passwords", "Tomcat Manager ببيانات افتراضية ممكن يرفع ملفات وينفذ كود": "Tomcat Manager with default credentials can upload files and execute code", "UnrealIRCd المصابة فيها باب خلفي معروف": "Vulnerable UnrealIRCd contains a known backdoor", "VNC بيدي تحكم كامل في الشاشة، وباسورده غالبًا ضعيف": "VNC gives full screen control and its password is often weak", "vsftpd 2.3.4 فيها باب خلفي معروف بيدي root على طول": "vsftpd 2.3.4 contains a known backdoor that gives root immediately", "خدمة مفتوحة، راجع إصدارها وإعداداتها": "Open service; review its version and configuration", "## الخدمات المكتشفة": "## Discovered services", "| البورت | الخدمة | الإصدار | الخطورة | السبب |": "| Port | Service | Version | Risk | Reason |", "تقدم خطوات الهجوم": "Attack steps progress", "إ": "I"});
   Object.assign(I18N_EN, {"🧰 أدوات سريعة": "🧰 Quick Tools", "أدوات يومية": "Everyday tools", "أدوات هتحتاجها وانت شغال: ترميز وفك ترميز، تعريف نوع الهاش، قوة كلمة المرور وتوليد كلمات مرور قوية. كلها بتشتغل على جهازك بس.": "Tools you will need while working: encode/decode, hash identification, password strength and strong password generation. All run on your device only.", "🔤 ترميز وفك ترميز": "🔤 Encode / Decode", "اكتب النص واختار العملية، والنتيجة هتظهر تحت.": "Type the text, pick an operation, and the result appears below.", "اكتب النص هنا...": "Type text here...", "Base64 ترميز": "Base64 encode", "Base64 فك": "Base64 decode", "Hex ترميز": "Hex encode", "Hex فك": "Hex decode", "URL ترميز": "URL encode", "URL فك": "URL decode", "عكس النص": "Reverse text", "Binary ترميز": "Binary encode", "Binary فك": "Binary decode", "SHA-256 هاش": "SHA-256 hash", "النتيجة هتظهر هنا": "Result appears here", "نسخ النتيجة": "Copy result", "🔎 تعريف نوع الهاش": "🔎 Hash identifier", "الصق الهاش وهنقولك نوعه المحتمل من شكله وطوله.": "Paste a hash and we will tell you its likely type from its shape and length.", "الصق الهاش هنا...": "Paste hash here...", "عرّف الهاش": "Identify hash", "💪 قوة كلمة المرور": "💪 Password strength", "جرّب قوة أي كلمة مرور. الفحص بيحصل على جهازك بس ومفيش حاجة بتتبعت.": "Test any password strength. The check happens on your device only; nothing is sent.", "اكتب كلمة المرور...": "Type the password...", "قيّم القوة": "Check strength", "🎲 توليد كلمة مرور قوية": "🎲 Generate a strong password", "الطول:": "Length:", "ولّد كلمة مرور": "Generate password", "كلمة المرور هتظهر هنا": "Password appears here", "نسخ كلمة المرور": "Copy password", "احفظها في الخزنة المشفرة على طول عشان ما تضيعش.": "Save it in the encrypted vault right away so you do not lose it.", "النص ده مش صالح للعملية دي، اتأكد من صيغته": "This text is not valid for that operation; check its format", "اتنسخت النتيجة": "Result copied", "اتنسخت كلمة المرور": "Password copied", "الصق هاش الأول.": "Paste a hash first.", "ده bcrypt — هاش كلمات مرور قوي وبطيء، كسره صعب جدًا.": "This is bcrypt — a strong, slow password hash; very hard to crack.", "ده SHA-512 crypt — بتاع كلمات مرور لينكس (/etc/shadow).": "This is SHA-512 crypt — Linux password hashing (/etc/shadow).", "ده MD5 crypt — قديم وضعيف.": "This is MD5 crypt — old and weak.", "طوله": "Length", "حرف هيكس: غالبًا": "hex chars: likely", "MD5 (أو NTLM) — ضعيف وسريع الكسر.": "MD5 (or NTLM) — weak and fast to crack.", "SHA-1 — قديم ومكسور عمليًا.": "SHA-1 — old and practically broken.", "SHA-256 — قوي وشائع.": "SHA-256 — strong and common.", "SHA-512 — قوي جدًا.": "SHA-512 — very strong.", "هيكس طوله": "Hex length", "حرف — مش طول هاش قياسي مشهور.": "chars — not a standard hash length.", "شكله مش هاش هيكس قياسي. ممكن يكون Base64 أو هاش بصيغة خاصة.": "Not a standard hex hash shape. It may be Base64 or a special format.", "اكتب كلمة مرور الأول.": "Type a password first.", "ضعيفة جدًا — تتكسر بسرعة. طوّلها وخلط حروف وأرقام ورموز.": "Very weak — cracks quickly. Make it longer and mix letters, numbers and symbols.", "متوسطة — تنفع لحسابات عادية، بس طوّلها للحسابات المهمة.": "Medium — fine for ordinary accounts, but lengthen it for important ones.", "قوية — صعب تتكسر بالتخمين.": "Strong — hard to guess.", "قوية جدًا — ممتازة.": "Very strong — excellent.", "حوالي": "about", "بت إنتروبيا": "bits of entropy"});
@@ -768,6 +777,338 @@
         '<span class="contact-icon">' + mailIcon + '</span>' +
         '<span>ابعتلي إيميل</span></a></div>';
   }
+
+  Object.assign(I18N_EN, {
+    'الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. النسخة الاحتياطية فيها التقدم بس، من غير الخزنة أو الأسرار.':
+      'Machines and steps are stored locally, and vault notes are encrypted. The backup contains progress only, with no vault or secrets.',
+    'تصدير نسخة تقدم JSON': 'Export progress JSON',
+    'استيراد ودمج نسخة تقدم': 'Import and merge progress'
+  });
+  /* ---------- accounts + progress sync (v2.12.0) ----------
+     Optional Supabase Auth account. Guests keep everything locally.
+     Only learning progress syncs; VaultX, passwords, secrets and the
+     laptop-link token never leave the device. */
+  function accountConfigured() {
+    return /^https:\/\/[^/]+$/.test(SUPABASE_URL) && !!SUPABASE_ANON_KEY;
+  }
+  function loadAuthSession() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+      if (raw && raw.accessToken && raw.refreshToken && raw.user &&
+          raw.user.id && raw.user.email) return raw;
+    } catch (e) { /* guest */ }
+    return null;
+  }
+  var authSession = loadAuthSession();
+  var authMeta = { lastSyncAt: '', pendingSync: false, localUpdatedAt: '' };
+  try {
+    var savedMeta = JSON.parse(localStorage.getItem(AUTH_KEY + '.meta') || 'null');
+    if (savedMeta) authMeta = Object.assign(authMeta, savedMeta);
+  } catch (e) { /* fresh meta */ }
+  var accountBusy = false;
+  var accountMessage = '';
+  var syncTimer = null;
+  function persistAuth() {
+    try {
+      if (authSession) localStorage.setItem(AUTH_KEY, JSON.stringify(authSession));
+      else localStorage.removeItem(AUTH_KEY);
+      localStorage.setItem(AUTH_KEY + '.meta', JSON.stringify(authMeta));
+    } catch (e) { /* storage full: account still works this session */ }
+  }
+  function acct(en, ar) { return currentLang() === 'en' ? en : ar; }
+  function syncStatusText() {
+    if (!accountConfigured()) return acct('Accounts are being prepared',
+      'الحسابات لسه بتتجهز');
+    if (!authSession) return acct('Guest mode — progress stays on this device',
+      'وضع الضيف — تقدمك محفوظ على الجهاز ده');
+    if (accountBusy) return acct('Syncing…', 'بيزامن…');
+    if (authMeta.pendingSync) return acct('Changes waiting to sync',
+      'في تغييرات مستنية المزامنة');
+    if (authMeta.lastSyncAt) {
+      return acct('Last synced: ', 'آخر مزامنة: ') +
+        new Date(authMeta.lastSyncAt).toLocaleString(
+          currentLang() === 'en' ? 'en-GB' : 'ar-EG');
+    }
+    return acct('Signed in — not synced yet', 'مسجل دخول — لسه ما اتزامنش');
+  }
+  function drawerAccountHtml() {
+    var name = authSession ? authSession.user.email
+      : acct('Guest', 'ضيف');
+    return '<button type="button" class="drawer-account" ' +
+      'data-action="account-open" aria-label="' +
+      esc(acct('Account and progress sync', 'الحساب ومزامنة التقدم')) + '">' +
+      '<span class="drawer-account-icon" aria-hidden="true">👤</span>' +
+      '<span class="drawer-account-text"><strong>' + esc(name) + '</strong>' +
+      '<span>' + esc(syncStatusText()) + '</span></span></button>';
+  }
+  function backupButtonsHtml() {
+    return '<div class="account-actions">' +
+      '<button type="button" class="btn" data-action="export">' +
+        acct('Export local backup', 'تصدير نسخة احتياطية محلية') + '</button>' +
+      '<button type="button" class="btn" data-action="import">' +
+        acct('Import backup', 'استيراد نسخة احتياطية') + '</button></div>' +
+      '<p class="muted account-note">' + acct(
+        'The backup contains progress, notes, machine order and settings only. VaultX and secrets are never included.',
+        'النسخة فيها التقدم والملاحظات وترتيب الماشينز والإعدادات بس. الخزنة والأسرار مش جواها أبدًا.') +
+      '</p>';
+  }
+  function accountCardHtml() {
+    var html = '<div class="card glass account-card" id="accountCard">' +
+      '<h3>👤 ' + acct('Your account & progress', 'حسابك وتقدمك') + '</h3>';
+    if (accountMessage) {
+      html += '<p class="account-message" role="status">' +
+        esc(accountMessage) + '</p>';
+    }
+    if (!accountConfigured()) {
+      html += '<p><strong>' + acct('Guest', 'ضيف') + '</strong></p>' +
+        '<p class="muted">' + acct(
+          'Accounts are being prepared. Sign-in will open once the CyberLab Supabase project is connected; until then everything works locally as a guest and the local backup below works right now.',
+          'الحسابات لسه بتتجهز. تسجيل الدخول هيفتح أول ما مشروع Supabase بتاع CyberLab يتوصل؛ لحد وقتها كل حاجة شغالة محليًا كضيف، والنسخ الاحتياطي اللي تحت شغال دلوقتي.') +
+        '</p>' + backupButtonsHtml() + '</div>';
+      return html;
+    }
+    if (!authSession) {
+      html += '<p class="muted">' + acct(
+          'Optional: create an account so your progress follows you to any phone. Guests can use everything locally.',
+          'اختياري: اعمل حساب عشان تقدمك يمشي معاك على أي فون. الضيف يقدر يستخدم كل حاجة محليًا.') +
+        '</p>' +
+        '<div class="field"><label for="accountEmail">' +
+          acct('Email', 'الإيميل') + '</label>' +
+          '<input id="accountEmail" type="email" autocomplete="email" dir="ltr"></div>' +
+        '<div class="field"><label for="accountPassword">' +
+          acct('Password (8+ characters)', 'الباسورد (8 حروف على الأقل)') +
+          '</label><input id="accountPassword" type="password" ' +
+          'autocomplete="current-password" dir="ltr"></div>' +
+        '<div class="account-actions">' +
+          '<button type="button" class="btn btn-primary" data-action="account-login"' +
+            (accountBusy ? ' disabled' : '') + '>' +
+            acct('Sign in', 'تسجيل دخول') + '</button>' +
+          '<button type="button" class="btn" data-action="account-signup"' +
+            (accountBusy ? ' disabled' : '') + '>' +
+            acct('Create account', 'إنشاء حساب') + '</button>' +
+          '<button type="button" class="btn" data-action="account-reset"' +
+            (accountBusy ? ' disabled' : '') + '>' +
+            acct('Forgot password', 'نسيت الباسورد') + '</button></div>' +
+        backupButtonsHtml() + '</div>';
+      return html;
+    }
+    html += '<p><strong dir="ltr">' + esc(authSession.user.email) +
+      '</strong></p><p class="muted">' + esc(syncStatusText()) + '</p>' +
+      '<div class="account-actions">' +
+        '<button type="button" class="btn btn-primary" data-action="account-sync"' +
+          (accountBusy ? ' disabled' : '') + '>' +
+          acct('Sync now', 'مزامنة دلوقتي') + '</button>' +
+        '<button type="button" class="btn" data-action="account-logout"' +
+          (accountBusy ? ' disabled' : '') + '>' +
+          acct('Sign out', 'تسجيل خروج') + '</button></div>' +
+      backupButtonsHtml() + '</div>';
+    return html;
+  }
+  function refreshAccountUi() {
+    var dc = $('drawerAccount');
+    if (dc) dc.innerHTML = drawerAccountHtml();
+    if (ui.view === 'settings') {
+      renderSettings();
+      translateDom(document.body);
+    }
+  }
+  function supabaseRequest(path, options) {
+    options = options || {};
+    var headers = { apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json' };
+    headers.Authorization = 'Bearer ' +
+      (options.token || SUPABASE_ANON_KEY);
+    if (options.prefer) headers.Prefer = options.prefer;
+    return fetch(SUPABASE_URL + path, {
+      method: options.method || 'GET', headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { /* text */ }
+        if (!res.ok) {
+          var msg = (data && (data.msg || data.message ||
+            data.error_description || data.error)) || ('HTTP ' + res.status);
+          throw new Error(msg);
+        }
+        return data;
+      });
+    });
+  }
+  function setAuthSession(data) {
+    if (!data || !data.access_token || !data.user) return false;
+    authSession = { accessToken: data.access_token,
+      refreshToken: data.refresh_token || '',
+      expiresAt: Date.now() + ((Number(data.expires_in) || 3600) * 1000),
+      user: { id: data.user.id, email: data.user.email || '' } };
+    persistAuth();
+    return true;
+  }
+  function ensureFreshSession() {
+    if (!authSession) return Promise.reject(new Error('guest'));
+    if (authSession.expiresAt - Date.now() > 60000) {
+      return Promise.resolve(authSession);
+    }
+    return supabaseRequest('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', body: { refresh_token: authSession.refreshToken }
+    }).then(function (data) {
+      if (!setAuthSession(data)) throw new Error('session');
+      return authSession;
+    });
+  }
+  function accountInputs() {
+    var email = ($('accountEmail') || {}).value || '';
+    var password = ($('accountPassword') || {}).value || '';
+    return { email: email.trim(), password: password };
+  }
+  function validAccountInputs(input, needPassword) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
+      accountMessage = acct('Enter a valid email address.',
+        'اكتب إيميل صحيح.');
+      return false;
+    }
+    if (needPassword && input.password.length < 8) {
+      accountMessage = acct('Password must be at least 8 characters.',
+        'الباسورد لازم 8 حروف على الأقل.');
+      return false;
+    }
+    return true;
+  }
+  function accountAuthAction(kind) {
+    if (!accountConfigured() || accountBusy) return;
+    var input = accountInputs();
+    if (!validAccountInputs(input, kind !== 'reset')) {
+      refreshAccountUi(); return;
+    }
+    accountBusy = true; accountMessage = ''; refreshAccountUi();
+    var request;
+    if (kind === 'signup') {
+      request = supabaseRequest('/auth/v1/signup', { method: 'POST',
+        body: { email: input.email, password: input.password } });
+    } else if (kind === 'login') {
+      request = supabaseRequest('/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        body: { email: input.email, password: input.password } });
+    } else {
+      request = supabaseRequest('/auth/v1/recover', { method: 'POST',
+        body: { email: input.email } });
+    }
+    request.then(function (data) {
+      accountBusy = false;
+      if (kind === 'reset') {
+        accountMessage = acct(
+          'If this email has an account, a password-reset link is on its way.',
+          'لو الإيميل ده له حساب، لينك استرجاع الباسورد في الطريق.');
+        refreshAccountUi(); return;
+      }
+      if (setAuthSession(data)) {
+        accountMessage = acct('Signed in. Syncing your progress…',
+          'تم تسجيل الدخول. بنزامن تقدمك…');
+        refreshAccountUi();
+        syncNow(false);
+      } else {
+        accountMessage = acct(
+          'Account created. Confirm your email, then sign in.',
+          'الحساب اتعمل. أكّد إيميلك وبعدين سجل دخول.');
+        refreshAccountUi();
+      }
+    }).catch(function (err) {
+      accountBusy = false;
+      accountMessage = acct('Account error: ', 'حصلت مشكلة في الحساب: ') +
+        err.message;
+      refreshAccountUi();
+    });
+  }
+  function accountLogout() {
+    if (!authSession || accountBusy) return;
+    accountBusy = true; refreshAccountUi();
+    var token = authSession.accessToken;
+    supabaseRequest('/auth/v1/logout', { method: 'POST', token: token })
+      .catch(function () { /* local sign-out still happens */ })
+      .then(function () {
+        authSession = null; accountBusy = false;
+        authMeta.pendingSync = false; persistAuth();
+        accountMessage = acct('Signed out. Guest progress stays on this device.',
+          'تم تسجيل الخروج. تقدم الضيف لسه على الجهاز ده.');
+        refreshAccountUi();
+      });
+  }
+  function applyProgress(progress) {
+    var keepVault = state.vault;
+    var keepLink = state.settings.link;
+    var raw = { profile: progress.profile,
+      settings: Object.assign({}, progress.settings, { link: keepLink }),
+      machines: progress.machines, vault: keepVault };
+    state = normalizeState(raw);
+    suppressSyncSchedule = true;
+    save();
+    suppressSyncSchedule = false;
+    applyScene();
+  }
+  function scheduleSync() {
+    authMeta.localUpdatedAt = new Date().toISOString();
+    if (!accountConfigured() || !authSession) { persistAuth(); return; }
+    authMeta.pendingSync = true; persistAuth();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { syncNow(true); }, 2500);
+  }
+  function syncNow(silent) {
+    if (!accountConfigured() || !authSession || accountBusy) return;
+    if (navigator.onLine === false) {
+      authMeta.pendingSync = true; persistAuth();
+      if (!silent) {
+        accountMessage = acct('You are offline; changes will sync later.',
+          'إنت أوفلاين؛ التغييرات هتتزامن بعدين.');
+      }
+      refreshAccountUi(); return;
+    }
+    accountBusy = true; refreshAccountUi();
+    ensureFreshSession().then(function (session) {
+      var path = '/rest/v1/user_progress?select=data,updated_at&user_id=eq.' +
+        encodeURIComponent(session.user.id);
+      return supabaseRequest(path, { token: session.accessToken })
+        .then(function (rows) {
+          var remote = null;
+          if (rows && rows[0] && rows[0].data) {
+            remote = L.normalizeProgressData(rows[0].data);
+            if (remote && rows[0].updated_at) {
+              remote.updated_at = rows[0].updated_at;
+            }
+          }
+          var local = L.buildProgressData(state,
+            authMeta.localUpdatedAt || new Date().toISOString());
+          var merged = remote
+            ? L.mergeProgressData(local, remote, new Date().toISOString())
+            : local;
+          merged.updated_at = new Date().toISOString();
+          applyProgress(merged);
+          return supabaseRequest('/rest/v1/user_progress?on_conflict=user_id', {
+            method: 'POST', token: session.accessToken,
+            prefer: 'resolution=merge-duplicates,return=representation',
+            body: { user_id: session.user.id, data: merged,
+              updated_at: merged.updated_at }
+          });
+        });
+    }).then(function () {
+      accountBusy = false;
+      authMeta.pendingSync = false;
+      authMeta.lastSyncAt = new Date().toISOString();
+      authMeta.localUpdatedAt = authMeta.lastSyncAt;
+      persistAuth();
+      accountMessage = acct('Progress synced.', 'التقدم اتزامن.');
+      renderView();
+    }).catch(function (err) {
+      accountBusy = false;
+      authMeta.pendingSync = true; persistAuth();
+      accountMessage = acct('Sync failed; changes are queued: ',
+        'المزامنة فشلت؛ التغييرات في الانتظار: ') + err.message;
+      refreshAccountUi();
+    });
+  }
+  window.addEventListener('online', function () {
+    if (authMeta.pendingSync) syncNow(true);
+  });
+
   function translateDom(root) {
     if (currentLang() !== 'en' || !root) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -801,6 +1142,8 @@
     }).join('');
     var dn = $('drawerName');
     if (dn) dn.textContent = state.profile.name || 'إبراهيم';
+    var da = $('drawerAccount');
+    if (da) da.innerHTML = drawerAccountHtml();
     var dc = $('drawerContact');
     if (dc) dc.innerHTML = contactButtonsHtml('contact-actions-drawer');
   }
@@ -1744,7 +2087,7 @@
       '<div class="card glass contact-card"><h3>تواصل مع إبراهيم</h3>' +
         '<p class="muted">لو محتاج مساعدة في CyberLab أو عندك اقتراح، كلمني واتساب أو ابعتلي إيميل.</p>' +
         contactButtonsHtml('contact-actions-settings') +
-      '</div>' +
+      '</div>' + accountCardHtml() +
       '<div class="card glass"><h3>🌐 اللغة</h3>' +
         '<p class="muted">اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.</p>' +
         '<div class="task-actions">' +
@@ -1782,10 +2125,10 @@
           }).join('') +
         '</div></div>' +
       '<div class="card glass"><h3>بياناتك على الفون ده</h3>' +
-        '<p class="muted" style="margin-bottom:12px">الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. صدّر نسخة JSON قبل ما تغيّر فون.</p>' +
+        '<p class="muted" style="margin-bottom:12px">الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. النسخة الاحتياطية فيها التقدم بس، من غير الخزنة أو الأسرار.</p>' +
         '<div class="stack">' +
-          '<button type="button" class="btn btn-block" data-action="export">تصدير نسخة احتياطية JSON</button>' +
-          '<button type="button" class="btn btn-block" data-action="import">استيراد نسخة JSON</button>' +
+          '<button type="button" class="btn btn-block" data-action="export">تصدير نسخة تقدم JSON</button>' +
+          '<button type="button" class="btn btn-block" data-action="import">استيراد ودمج نسخة تقدم</button>' +
           '<button type="button" class="btn btn-danger btn-block" data-action="reset">Reset كل البيانات</button>' +
         '</div></div>' +
       '<div class="card glass"><h3>عن CyberLab</h3>' +
@@ -1911,9 +2254,10 @@
 
   /* ---------- export / import / reset ---------- */
   function exportData() {
-    downloadText('cyberlab-backup-' + today() + '.json',
-      JSON.stringify(state, null, 2), 'application/json');
-    toast('نزّلت نسخة احتياطية (الخزنة جواها مشفرة)');
+    downloadText('cyberlab-progress-backup-' + today() + '.json',
+      JSON.stringify(L.buildBackup(state), null, 2), 'application/json');
+    toast(acct('Progress backup downloaded (no VaultX or secrets)',
+      'نزّلت نسخة التقدم (من غير الخزنة أو الأسرار)'));
   }
   var importMode = 'backup';
   $('importFile').addEventListener('change', function (e) {
@@ -1925,19 +2269,25 @@
       var text = String(reader.result || '');
       if (importMode === 'scan') { analyzeScan(text); return; }
       try {
-        var data = JSON.parse(text);
-        if (!data || !Array.isArray(data.machines)) {
-          toast('الملف ده مش نسخة CyberLab صالحة');
+        var incoming = L.parseBackup(JSON.parse(text));
+        if (!incoming) {
+          toast(acct('This file is not a valid CyberLab progress backup',
+            'الملف ده مش نسخة تقدم CyberLab صالحة'));
           return;
         }
-        if (!confirm('الاستيراد هيبدّل بياناتك الحالية باللي في الملف. أكمل؟')) return;
+        if (!confirm(acct(
+          'Import will safely merge this backup with your current progress. Done steps are never lost, and VaultX/secrets in old files are ignored. Continue?',
+          'الاستيراد هيدمج النسخة دي بأمان مع تقدمك الحالي. الخطوات الخلصانة مش هتضيع، وأي خزنة أو أسرار في ملفات قديمة هتتجاهل. أكمل؟'))) return;
         downloadText('cyberlab-before-import-' + today() + '.json',
-          JSON.stringify(state, null, 2), 'application/json');
-        state = normalizeState(data);
-        lockVault(true);
-        save(); applyScene(); go('dashboard');
-        toast('تم الاستيراد');
-      } catch (err) { toast('مش قادر أقرا الملف ده'); }
+          JSON.stringify(L.buildBackup(state), null, 2), 'application/json');
+        var merged = L.mergeProgressData(
+          L.buildProgressData(state, authMeta.localUpdatedAt ||
+            new Date().toISOString()), incoming, new Date().toISOString());
+        applyProgress(merged);
+        authMeta.localUpdatedAt = new Date().toISOString();
+        save(); go('dashboard');
+        toast(acct('Backup merged safely', 'النسخة اتدمجت بأمان'));
+      } catch (err) { toast(acct('Could not read this backup file', 'مش قادر أقرا ملف النسخة ده')); }
     };
     reader.readAsText(file);
   });
@@ -2287,10 +2637,16 @@
           title: $('profileTitle').value.trim(), bio: $('profileBio').value.trim() };
         save(); renderSettings(); toast('اتحفظ البروفايل');
         break;
+      case 'account-open': go('settings'); break;
+      case 'account-signup': accountAuthAction('signup'); break;
+      case 'account-login': accountAuthAction('login'); break;
+      case 'account-reset': accountAuthAction('reset'); break;
+      case 'account-logout': accountLogout(); break;
+      case 'account-sync': syncNow(false); break;
       case 'export': exportData(); break;
       case 'import': importMode = 'backup'; $('importFile').click(); break;
       case 'reset':
-        if (confirm('Reset هيمسح كل الماشينز والخزنة من الفون ده. هنزّل نسخة احتياطية الأول. أكمل؟')) {
+        if (confirm('Reset هيمسح كل الماشينز والخزنة من الفون ده. هنزّل نسخة تقدم الأول (من غير الخزنة). أكمل؟')) {
           exportData();
           lockVault(true);
           var keepSettings = state.settings;
@@ -2528,4 +2884,7 @@
 
   applyScene();
   go('dashboard');
+  if (accountConfigured() && authSession) {
+    setTimeout(function () { syncNow(true); }, 600);
+  }
 })();
