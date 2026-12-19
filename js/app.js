@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.8 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.9 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -114,7 +114,7 @@
     return {
       version: 1,
       profile: { name: 'إبراهيم', title: 'Cybersecurity Track', bio: '' },
-      settings: { theme: 'emerald', graphics: 'balanced',
+      settings: { theme: 'emerald', graphics: 'balanced', lang: 'ar',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
         linuxMachineV1: true, famousAttacksV1: true, ctfV1: true,
         defenseV1: true,
@@ -384,6 +384,144 @@
   });
 
   /* ---------- navigation ---------- */
+  /* ---------- language: Arabic / English UI ---------- */
+  var I18N_EN = {
+    'الرئيسية': 'Home', 'اللاب': 'Lab', 'الفحص': 'Scan',
+    'الأوامر': 'Commands', 'الخزنة': 'Vault', 'الإعدادات': 'Settings',
+    'مساعد اللاب': 'Lab Assistant', 'ماشينز اللاب': 'Lab Machines',
+    'تحليل الفحص': 'Scan Analysis', 'مكتبة الأوامر': 'Commands Library',
+    'الخزنة المشفرة': 'Encrypted Vault',
+    'أهلًا بيك في CyberLab': 'Welcome to CyberLab',
+    'كل شغل اللاب في مكان واحد: الماشينز، خطوات الهجوم، تحليل الفحص، والخزنة المشفرة.':
+      'All your lab work in one place: machines, attack steps, scan analysis, and the encrypted vault.',
+    'ماشينز': 'Machines', 'خطوات خلصت': 'Steps done',
+    'تقدم اللاب الكلي': 'Overall lab progress',
+    'ماشين جديدة': 'New machine', 'افحص شبكة': 'Scan a network',
+    'مكتبة الأوامر': 'Commands library', 'افتح الخزنة': 'Open vault',
+    'أحدث الماشينز': 'Latest machines', 'عرض الكل': 'View all',
+    'لسه مفيش ماشينز. ضيف أول ماشين من تبويب اللاب.':
+      'No machines yet. Add your first machine from the Lab tab.',
+    'خدمة': 'services', 'خطوة': 'steps', 'خلصت': 'done',
+    '+ ماشين جديدة': '+ New machine',
+    'لسه مفيش ماشينز. ضيف ماشين اللاب بتاعتك وابدأ.':
+      'No machines yet. Add your lab machine and start.',
+    'رجوع للماشينز': 'Back to machines', 'تقرير': 'Report',
+    'تعديل': 'Edit', 'حذف': 'Delete', 'حذف الماشين': 'Delete machine',
+    'الخدمات': 'Services', 'خطوات الهجوم': 'Attack steps',
+    'الأقسام': 'Sections', 'أقسام الأوامر': 'Command sections',
+    'دور في الخطوات والأوامر...': 'Search steps and commands...',
+    '📘 دليل المبتدئين': '📘 Beginner guide',
+    'اقفل الدليل': 'Close guide',
+    'لسه مفيش خطوات. ضيف خطوة من عندك أو عدّل الماشين عشان تتولد خطوات من الخدمات.':
+      'No steps yet. Add your own step or edit the machine to generate steps from services.',
+    '+ خطوة من عندي': '+ Add my own step',
+    'نسخ الأمر': 'Copy command', 'ملحوظة': 'Note', 'حذف الخطوة': 'Delete step',
+    'الحالة': 'Status', 'لسه ما بدأتش': 'Not started',
+    'شغال عليها': 'In progress', 'دخلت عليها': 'Got in',
+    'خلصتها': 'Completed', 'سهلة': 'Easy', 'متوسطة': 'Medium',
+    'صعبة': 'Hard', 'متدرجة': 'Gradual',
+    'ربط اللاب': 'Laptop link',
+    'شغّل أداة الربط على اللاب (cyberlab_link.py) وبعدين املا البيانات دي عشان تفحص من هنا على طول.':
+      'Run the link tool on your laptop (cyberlab_link.py), then fill this in to scan directly from here.',
+    'عنوان اللاب': 'Laptop address', 'التوكن': 'Token',
+    'الهدف (IP أو شبكة)': 'Target (IP or network)',
+    'نوع الفحص': 'Scan type', 'سريع': 'Quick', 'كامل': 'Full',
+    'مين شغال بس': 'Ping sweep', 'جرّب الاتصال': 'Test connection',
+    'افحص دلوقت': 'Scan now', 'هات آخر فحص من اللاب': 'Fetch last laptop scan',
+    'أو الصق نتيجة Nmap': 'Or paste Nmap output',
+    'الصق محتوى ملف XML اللي طلع من Nmap، أو ارفع الملف، وهنحلل الخدمات والمخاطر.':
+      'Paste the XML file from Nmap, or upload it, and we will analyze services and risks.',
+    'رفع ملف XML': 'Upload XML file', 'جرّب فحص جاهز': 'Try a sample scan',
+    'حلّل الفحص': 'Analyze scan',
+    'ابحث عن أمر أو أداة...': 'Search a command or tool...',
+    'كل الأدوات': 'All tools',
+    'مفيش أوامر مطابقة. جرّب كلمة تانية.': 'No matching commands. Try another word.',
+    'الأوامر دي للاب بتاعك بس. الـIP اللي فيها بيتبدل بعنوان ماشين اللاب.':
+      'These commands are for your lab only. The IP is replaced with your lab machine address.',
+    'إنشاء خزنة': 'Create vault', 'فتح الخزنة': 'Open vault',
+    'اقفل الخزنة': 'Lock vault', 'كلمة مرور الخزنة': 'Vault password',
+    'كلمة مرور جديدة للخزنة': 'New vault password',
+    'تأكيد كلمة المرور': 'Confirm password',
+    'خزنة لملحوظاتك وكلمات مرور اللاب، مشفرة بـAES-256. كلمة المرور ما بتتخزنش، ولو نسيتها البيانات مش هترجع.':
+      'A vault for your notes and lab passwords, encrypted with AES-256. The password is never stored; if you forget it, the data cannot be recovered.',
+    'الخزنة مقفولة. اكتب كلمة المرور عشان تفتحها.':
+      'The vault is locked. Enter the password to open it.',
+    '+ ملحوظة سرية': '+ Secret note',
+    'لسه مفيش ملحوظات سرية.': 'No secret notes yet.',
+    'نسخة احتياطية مشفرة': 'Encrypted backup',
+    'رفاعي': 'Refaey',
+    'ده مكاني في البرنامج. كلمني في الشات وقولي عايز تضيف إيه، وأنا أضيفه هنا ويوصلك تحديث لوحده من غير ما تثبت حاجة.':
+      'This is my corner in the app. Talk to me in chat, tell me what to add, and it will arrive here as an automatic update.',
+    'نسخة الواجهة': 'Interface version',
+    'شيّك على تحديثات رفاعي': 'Check for Refaey updates',
+    'اللغة': 'Language', 'العربية': 'Arabic', 'English': 'English',
+    'اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.':
+      'Choose the interface language. Educational machine content is in Arabic.',
+    'المظهر': 'Appearance', 'اللون': 'Theme', 'الجرافيك': 'Graphics',
+    'زمردي': 'Emerald', 'بنفسجي': 'Violet', 'محيط': 'Ocean', 'غروب': 'Sunset',
+    'خفيف': 'Low', 'متوازن': 'Balanced', 'عالي': 'High',
+    'حركات وجزئيات أقل عشان الأجهزة الضعيفة ما تسخنش.':
+      'Fewer particles and motion so weak devices stay cool.',
+    'التوازن الطبيعي بين الشكل والأداء.': 'The natural balance of looks and performance.',
+    'كل الحركات والجزئيات بكامل قوتها.': 'All motion and particles at full power.',
+    'بياناتك': 'Your data',
+    'البيانات بتتحفظ على الجهاز ده بس. الخزنة بتفضل مشفرة حتى في النسخة الاحتياطية.':
+      'Data is stored on this device only. The vault stays encrypted even in backups.',
+    'تصدير نسخة احتياطية': 'Export backup', 'استيراد نسخة': 'Import backup',
+    'حذف كل البيانات': 'Delete all data',
+    'حفظ': 'Save', 'إلغاء': 'Cancel', 'إضافة': 'Add', 'رجوع': 'Back',
+    'اسم الماشين': 'Machine name', 'نظام التشغيل': 'Operating system',
+    'الصعوبة': 'Difficulty', 'ملحوظات': 'Notes',
+    'الخدمات (خدمة في كل سطر: بورت/بروتوكول اسم إصدار)':
+      'Services (one per line: port/protocol name version)',
+    'توليد خطوات هجوم من الخدمات دي': 'Generate attack steps from these services',
+    'عنوان الخطوة': 'Step title', 'القسم / الـplaybook': 'Section / playbook',
+    'الأمر': 'Command', 'النتيجة المتوقعة': 'Expected result',
+    'العنوان': 'Title', 'المحتوى': 'Content',
+    'تقرير اللاب': 'Lab report', 'نسخ التقرير': 'Copy report',
+    'تنزيل التقرير': 'Download report', 'احفظه في الخزنة': 'Save to vault',
+    'إغلاق': 'Close', 'نقاطك': 'Your score', 'حليت': 'Solved',
+    'تحدية': 'challenges', 'تلميح': 'Hint', 'اقفل التلميح': 'Close hint',
+    'سلّم العلم': 'Submit flag', 'اتحلت ✓': 'Solved ✓', 'نقطة': 'points',
+    'ترميز': 'Encoding', 'شبكات': 'Networking', 'ويب': 'Web',
+    'كلمات مرور': 'Passwords',
+    'تحويل لماشين لاب': 'Convert to lab machine',
+    'مفيش نتائج فحص لسه. الصق XML أو جرّب الفحص الجاهز.':
+      'No scan results yet. Paste XML or try the sample scan.',
+    'أجهزة لقيناها': 'Hosts found', 'بورت مفتوح': 'open ports',
+    'مخاطر عالية': 'high risks',
+    'تم الحفظ': 'Saved', 'تم النسخ': 'Copied',
+    'انت على آخر نسخة': 'You are on the latest version',
+    'وصل تحديث جديد': 'A new update arrived'
+  };
+  function currentLang() {
+    return (state.settings && state.settings.lang === 'en') ? 'en' : 'ar';
+  }
+  function applyLanguage() {
+    var lang = currentLang();
+    document.documentElement.lang = lang === 'en' ? 'en' : 'ar';
+    document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
+  }
+  function translateDom(root) {
+    if (currentLang() !== 'en' || !root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      var text = node.nodeValue;
+      var trimmed = text.trim();
+      if (trimmed && I18N_EN[trimmed]) {
+        node.nodeValue = text.replace(trimmed, I18N_EN[trimmed]);
+      }
+    }
+    root.querySelectorAll('[placeholder]').forEach(function (el) {
+      if (I18N_EN[el.placeholder]) el.placeholder = I18N_EN[el.placeholder];
+    });
+    root.querySelectorAll('[aria-label]').forEach(function (el) {
+      var label = el.getAttribute('aria-label');
+      if (I18N_EN[label]) el.setAttribute('aria-label', I18N_EN[label]);
+    });
+  }
+
   function renderNav() {
     var active = ui.view === 'machine' ? 'machines' : ui.view;
     $('bottomNav').innerHTML = VIEWS.map(function (v) {
@@ -980,6 +1118,14 @@
         '<button type="button" class="btn btn-primary" data-action="check-updates" ' +
           'style="margin-top:10px">شيّك على تحديثات رفاعي</button>' +
       '</div></div>' +
+      '<div class="card glass"><h3>🌐 اللغة</h3>' +
+        '<p class="muted">اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.</p>' +
+        '<div class="task-actions">' +
+        '<button type="button" class="btn' + (currentLang() === 'ar' ? ' btn-primary' : '') +
+          '" data-action="set-lang" data-lang="ar">العربية</button>' +
+        '<button type="button" class="btn' + (currentLang() === 'en' ? ' btn-primary' : '') +
+          '" data-action="set-lang" data-lang="en">English</button>' +
+        '</div></div>' +
       '<div class="card glass"><div class="profile-head"><div class="avatar">' + esc(initial) + '</div>' +
         '<div><strong>' + esc(p.name || 'من غير اسم') + '</strong>' +
         (p.title ? '<div class="muted">' + esc(p.title) + '</div>' : '') +
@@ -1020,14 +1166,18 @@
   }
 
   function renderView() {
+    applyLanguage();
     ({ dashboard: renderDashboard, machines: renderMachines, machine: renderMachine,
        scan: renderScan, commands: renderCommands, vault: renderVault,
        settings: renderSettings })[ui.view]();
+    renderNav();
+    translateDom(document.body);
   }
 
   /* ---------- modals ---------- */
   function openModal(html) {
     $('modalBox').innerHTML = html;
+    translateDom($('modalBox'));
     $('modalBackdrop').classList.remove('hidden');
   }
   function closeModal() {
@@ -1433,6 +1583,12 @@
         state.settings.graphics = btn.dataset.graphics;
         save(); applyScene(); renderSettings();
         toast('الجرافيك بقى ' + btn.dataset.graphics);
+        break;
+      case 'set-lang':
+        state.settings.lang = btn.dataset.lang === 'en' ? 'en' : 'ar';
+        save();
+        renderView();
+        toast(state.settings.lang === 'en' ? 'Language: English' : 'اللغة: العربية');
         break;
       case 'check-updates':
         if (window.AndroidBridge && window.AndroidBridge.checkForUpdates) {
