@@ -540,7 +540,7 @@
     'المظهر': 'Appearance', 'اللون': 'Theme', 'الجرافيك': 'Graphics',
     'زمردي': 'Emerald', 'بنفسجي': 'Violet', 'محيط': 'Ocean', 'غروب': 'Sunset', 'نيون ليلي': 'Neon Night', 'ماجنتا': 'Magenta',
     'ذهبي': 'Golden', 'فاتح': 'Light', 'القائمة': 'Menu',
-    'اقفل القائمة': 'Close menu', 'إنجازاتي': 'Achievements',
+    'اقفل القائمة': 'Close menu', 'افتح القائمة': 'Open menu', 'إنجازاتي': 'Achievements',
     'خفيف': 'Low', 'متوازن': 'Balanced', 'عالي': 'High',
     'حركات وجزئيات أقل عشان الأجهزة الضعيفة ما تسخنش.':
       'Fewer particles and motion so weak devices stay cool.',
@@ -646,14 +646,60 @@
     var dn = $('drawerName');
     if (dn) dn.textContent = state.profile.name || 'إبراهيم';
   }
-  function setDrawer(open) {
+  /* Drawer state: progress 0 (closed) .. 1 (open) so a drag can move it
+     with the finger and settle smoothly on release. */
+  var drawerState = { open: false, progress: 0, drag: null,
+    suppressClickUntil: 0, hideScrimTimer: 0 };
+  function drawerWidth() {
+    return $('drawer').offsetWidth ||
+      Math.min((window.innerWidth || 360) * 0.84, 324);
+  }
+  function applyDrawerProgress(progress) {
+    progress = Math.max(0, Math.min(1, progress));
+    drawerState.progress = progress;
+    var w = drawerWidth();
+    $('drawer').style.transform =
+      'translate3d(' + (-(1 - progress) * (w + 14)).toFixed(1) + 'px,0,0)';
+    var scrim = $('drawerScrim');
+    if (progress > 0) {
+      scrim.classList.remove('hidden');
+      scrim.style.opacity = String(progress);
+      scrim.style.pointerEvents = progress > 0.02 ? 'auto' : 'none';
+    } else {
+      scrim.style.opacity = '0';
+      scrim.style.pointerEvents = 'none';
+    }
+    var handle = $('drawerHandle');
+    if (handle) {
+      handle.style.opacity = String(1 - progress);
+      handle.style.transform =
+        'translate3d(' + (-16 * progress).toFixed(1) + 'px,0,0)';
+      handle.style.pointerEvents = progress > 0.5 ? 'none' : 'auto';
+    }
+    if (progress > 0) $('drawer').setAttribute('aria-hidden', 'false');
+  }
+  function settleDrawer(open) {
+    drawerState.open = open;
+    $('drawer').classList.remove('dragging');
+    $('drawerScrim').classList.remove('dragging');
+    document.body.classList.remove('drawer-dragging');
     $('drawer').classList.toggle('open', open);
     $('drawer').setAttribute('aria-hidden', open ? 'false' : 'true');
-    $('drawerScrim').classList.toggle('hidden', !open);
     $('menuBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
     document.body.classList.toggle('drawer-open', open);
+    void $('drawer').offsetWidth; /* reflow so the settle transition runs */
+    applyDrawerProgress(open ? 1 : 0);
+    clearTimeout(drawerState.hideScrimTimer);
+    if (!open) {
+      drawerState.hideScrimTimer = setTimeout(function () {
+        if (!drawerState.open && drawerState.progress === 0) {
+          $('drawerScrim').classList.add('hidden');
+        }
+      }, 330);
+    }
   }
-  function drawerIsOpen() { return $('drawer').classList.contains('open'); }
+  function setDrawer(open) { settleDrawer(!!open); }
+  function drawerIsOpen() { return drawerState.open; }
   function go(view) {
     ui.view = view;
     ['dashboard', 'machines', 'machine', 'scan', 'commands', 'vault', 'achievements', 'settings']
@@ -673,7 +719,7 @@
     touchStart = { x: t.clientX, y: t.clientY, target: e.target };
   }, { passive: true });
   document.addEventListener('touchend', function (e) {
-    if (!touchStart || drawerIsOpen() || touchStart.x < 28 ||
+    if (!touchStart || drawerIsOpen() || touchStart.x < 64 ||
         !$('modalBackdrop').classList.contains('hidden')) return;
     var t = e.changedTouches[0];
     var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
@@ -2150,30 +2196,114 @@
   });
   i18nObserver.observe(document.body, { childList: true, subtree: true });
 
-  /* ---------- side drawer: hamburger + edge swipe (touch) ---------- */
+  /* ---------- side drawer: hamburger + finger-following drag ----------
+     v2.6.0 only listened for touchend from a 28px edge, so Android's own
+     edge gesture stole most pulls and the drawer jumped instead of moving
+     with the finger. Now: a 56px pull strip plus a visible handle, the
+     drawer tracks the finger via transform, and release settles by
+     distance (about a third) or flick velocity. Pointer Events with
+     capture where available, touch events as fallback. touch-action:
+     pan-y (body + handle) keeps vertical scrolling native; we only
+     preventDefault once the pull is clearly horizontal. */
   $('menuBtn').onclick = function () { setDrawer(!drawerIsOpen()); };
   $('drawerClose').onclick = function () { setDrawer(false); };
   $('drawerScrim').onclick = function () { setDrawer(false); };
-  var edgeTouch = null;
-  document.addEventListener('touchstart', function (e) {
-    var t = e.changedTouches[0];
-    var fromEdge = t.clientX < 28 && !drawerIsOpen() &&
-      $('modalBackdrop').classList.contains('hidden');
-    var onDrawer = drawerIsOpen() && e.target.closest &&
-      e.target.closest('#drawer');
-    edgeTouch = (fromEdge || onDrawer)
-      ? { x: t.clientX, y: t.clientY, open: drawerIsOpen() } : null;
-  }, { passive: true });
-  document.addEventListener('touchend', function (e) {
-    if (!edgeTouch) return;
-    var t = e.changedTouches[0];
-    var dx = t.clientX - edgeTouch.x, dy = t.clientY - edgeTouch.y;
-    var wasOpen = edgeTouch.open;
-    edgeTouch = null;
-    if (Math.abs(dy) > 64) return;
-    if (!wasOpen && dx > 56) setDrawer(true);
-    else if (wasOpen && dx < -56) setDrawer(false);
-  }, { passive: true });
+  $('drawerHandle').onclick = function () { setDrawer(true); };
+  document.addEventListener('click', function (e) {
+    if (Date.now() < drawerState.suppressClickUntil && e.target.closest &&
+        e.target.closest('#drawer,#drawerScrim,#drawerHandle')) {
+      e.preventDefault(); e.stopPropagation();
+    }
+  }, true);
+
+  function drawerDragEligible(x, target) {
+    if (!$('modalBackdrop').classList.contains('hidden')) return false;
+    if (!target || !target.closest) return false;
+    if (target.closest('input,textarea,select,.modal,.chips,.cmd,' +
+        '.report-box,[data-drag-machine],#menuBtn')) return false;
+    if (drawerState.open) {
+      return !!target.closest('#drawer,#drawerScrim,#drawerHandle');
+    }
+    return x <= 56 || !!target.closest('#drawerHandle');
+  }
+  function drawerDragStart(id, x, y, target) {
+    if (drawerState.drag || !drawerDragEligible(x, target)) return;
+    drawerState.drag = { id: id, x: x, y: y, lastX: x,
+      lastT: Date.now(), vel: 0, startOpen: drawerState.open,
+      startP: drawerState.progress, engaged: false, target: target };
+  }
+  function drawerDragMove(id, x, y, e) {
+    var drag = drawerState.drag;
+    if (!drag || drag.id !== id) return;
+    var dx = x - drag.x, dy = y - drag.y;
+    if (!drag.engaged) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) { drawerState.drag = null; return; }
+      if (!drag.startOpen && dx < 0) { drawerState.drag = null; return; }
+      drag.engaged = true;
+      $('drawer').classList.add('dragging');
+      $('drawerScrim').classList.add('dragging');
+      document.body.classList.add('drawer-dragging');
+      clearTimeout(drawerState.hideScrimTimer);
+      if (e && e.pointerId !== undefined && drag.target &&
+          drag.target.setPointerCapture) {
+        try { drag.target.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    }
+    if (e && e.cancelable) e.preventDefault();
+    var now = Date.now(), dt = now - drag.lastT;
+    if (dt > 0) {
+      var v = (x - drag.lastX) / dt;
+      drag.vel = drag.vel * 0.55 + v * 0.45;
+      drag.lastX = x; drag.lastT = now;
+    }
+    applyDrawerProgress(drag.startP + dx / drawerWidth());
+  }
+  function drawerDragEnd(id, cancelled) {
+    var drag = drawerState.drag;
+    if (!drag || drag.id !== id) return;
+    drawerState.drag = null;
+    if (!drag.engaged) return; /* plain tap: let the click through */
+    drawerState.suppressClickUntil = Date.now() + 350;
+    var p = drawerState.progress, open;
+    if (cancelled) open = drag.startOpen;
+    else if (drag.vel > 0.45) open = true;
+    else if (drag.vel < -0.45) open = false;
+    else if (drag.startOpen) open = p >= 2 / 3;
+    else open = p > 1 / 3;
+    settleDrawer(open);
+  }
+  if (window.PointerEvent) {
+    document.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      drawerDragStart(e.pointerId, e.clientX, e.clientY, e.target);
+    });
+    document.addEventListener('pointermove', function (e) {
+      drawerDragMove(e.pointerId, e.clientX, e.clientY, e);
+    }, { passive: false });
+    document.addEventListener('pointerup', function (e) {
+      drawerDragEnd(e.pointerId, false);
+    });
+    document.addEventListener('pointercancel', function (e) {
+      drawerDragEnd(e.pointerId, true);
+    });
+  } else {
+    document.addEventListener('touchstart', function (e) {
+      var t = e.changedTouches[0];
+      drawerDragStart(t.identifier, t.clientX, t.clientY, e.target);
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      var t = e.changedTouches[0];
+      drawerDragMove(t.identifier, t.clientX, t.clientY, e);
+    }, { passive: false });
+    document.addEventListener('touchend', function (e) {
+      drawerDragEnd(e.changedTouches[0].identifier, false);
+    }, { passive: true });
+    document.addEventListener('touchcancel', function (e) {
+      drawerDragEnd(e.changedTouches[0].identifier, true);
+    }, { passive: true });
+  }
+  applyDrawerProgress(0);
 
   applyScene();
   go('dashboard');
