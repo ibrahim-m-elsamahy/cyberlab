@@ -694,6 +694,106 @@
     ]}
   ];
 
+  /* ---------- CTF challenges: flags + points ----------
+     Flags are stored as djb2 hashes of the normalized answer
+     (trimmed, lowercase), never in plain text. */
+  var CTF_CHALLENGES = [
+    { id: 'b64', cat: 'ترميز', points: 50, title: 'أول علم',
+      desc: 'فك ترميز النص ده: ZmxhZ3tiYXNlNjRfbWFzdGVyfQ==',
+      hint: 'ده Base64. جرّب: echo النص | base64 -d',
+      flagHash: '5ad0e9a7' },
+    { id: 'hex', cat: 'ترميز', points: 50, title: 'صياد الهيكس',
+      desc: 'حوّل الهيكس ده لنص: 666c61677b6865785f68756e7465727d',
+      hint: 'كل حرفين = بايت واحد. جرّب: echo النص | xxd -r -p',
+      flagHash: 'cfcf6731' },
+    { id: 'rot13', cat: 'ترميز', points: 75, title: 'لفة 13',
+      desc: 'فك الشفرة: synt{ebg13_rnfl}',
+      hint: 'كل حرف اتحرك 13 خطوة في الأبجدية (ROT13)',
+      flagHash: 'c4450581' },
+    { id: 'caesar', cat: 'ترميز', points: 100, title: 'قيصر',
+      desc: 'فك الشفرة: iodj{fdhvdu_vkliw} — الإزاحة 3',
+      hint: 'ارجع بكل حرف 3 خطوات لورا',
+      flagHash: 'a294ef43' },
+    { id: 'reverse', cat: 'ترميز', points: 50, title: 'بالمقلوب',
+      desc: 'النص ده مقلوب: }sdrawkcab{galf',
+      hint: 'اقراه من الآخر للأول، أو: echo النص | rev',
+      flagHash: 'd51bfea9' },
+    { id: 'url', cat: 'ويب', points: 75, title: 'رابط مشفر',
+      desc: 'فك ترميز الرابط: flag%7Burl%20decoded%7D',
+      hint: '%7B يعني { و%20 يعني مسافة',
+      flagHash: '95ff8352' },
+    { id: 'binary', cat: 'ترميز', points: 100, title: 'عقل ثنائي',
+      desc: 'الباينري ده بيبدأ العلم: 01100110 01101100 01100001 01100111 وبعده {binary_brain}. اكتب العلم كامل.',
+      hint: 'الأربع بايتات دول بيتهجوا flag',
+      flagHash: '4d6e3a47' },
+    { id: 'md5', cat: 'كلمات مرور', points: 100, title: 'هاش مشهور',
+      desc: 'الهاش ده MD5 لكلمة مرور ضعيفة مشهورة: 5f4dcc3b5aa765d61d8327deb882cf99 — هي إيه؟',
+      hint: 'أشهر كلمة مرور ضعيفة في العالم، واسمها على اسمها',
+      flagHash: '17f6dc38' },
+    { id: 'linux1', cat: 'Linux', points: 50, title: 'شوف كل حاجة',
+      desc: 'إيه الأمر اللي يعرض كل الملفات بما فيها المخفية بالتفاصيل؟',
+      hint: 'ls مع اختيارين: واحد للتفاصيل وواحد للمخفي',
+      flagHash: '0bff847e' },
+    { id: 'linux2', cat: 'Linux', points: 75, title: 'خلّيه يشتغل',
+      desc: 'عندك سكربت مش راضي يشتغل. إيه الأمر اللي يديله صلاحية تنفيذ؟ (اكتب الأمر من غير اسم الملف)',
+      hint: 'chmod وجنبه + وحرف التنفيذ',
+      flagHash: '25239bf3' },
+    { id: 'linux3', cat: 'Linux', points: 75, title: 'دوّر جوه الملفات',
+      desc: 'إيه الأمر اللي يبحث عن كلمة جوه كل ملفات مجلد؟ (الأمر والاختيار بس)',
+      hint: 'grep مع اختيار البحث المتداخل',
+      flagHash: '0dbbca72' },
+    { id: 'passwd', cat: 'Linux', points: 50, title: 'ملف المستخدمين',
+      desc: 'إيه المسار الكامل للملف اللي فيه حسابات المستخدمين؟',
+      hint: 'في /etc واسمه passwd',
+      flagHash: '53c21791' },
+    { id: 'shadow', cat: 'Linux', points: 100, title: 'ملف الهاشات',
+      desc: 'وإيه المسار الكامل للملف اللي فيه هاشات كلمات المرور؟',
+      hint: 'اسمه على اسم الظل بالإنجليزي',
+      flagHash: '5b361d65' },
+    { id: 'sudo', cat: 'Linux', points: 50, title: 'المدير',
+      desc: 'مين المستخدم صاحب أعلى صلاحيات في لينكس؟',
+      hint: 'الجذر بالإنجليزي',
+      flagHash: '7c9d79a9' },
+    { id: 'nmap1', cat: 'شبكات', points: 100, title: 'اقرأ الفحص',
+      desc: 'افحص ماشين اللاب بـnmap -sV واكتب اسم وإصدار خدمة FTP زي ما هيظهر بالظبط (مثال: apache 2.2.8).',
+      hint: 'البورت 21، والإصدار اللي فيه الباب الخلفي المشهور',
+      flagHash: 'f2e316b1' },
+    { id: 'samba', cat: 'شبكات', points: 100, title: 'إصدار سامبا',
+      desc: 'من فحص ماشين اللاب، إيه إصدار Samba اللي شغال؟ (أرقام بس)',
+      hint: 'بورت 139 أو 445، والإصدار 3.0 وحاجة',
+      flagHash: '8231a086' },
+    { id: 'ssh', cat: 'شبكات', points: 50, title: 'بورت SSH',
+      desc: 'SSH بيشتغل على بورت كام افتراضيًا؟',
+      hint: 'رقم من خانتين، أولهم 2',
+      flagHash: '005970e9' },
+    { id: 'dns', cat: 'شبكات', points: 50, title: 'بورت DNS',
+      desc: 'DNS بيشتغل على بورت كام؟',
+      hint: 'رقم من خانتين، أولهم 5',
+      flagHash: '0059714d' },
+    { id: 'http', cat: 'شبكات', points: 50, title: 'بورت الويب',
+      desc: 'HTTP بيشتغل على بورت كام افتراضيًا؟',
+      hint: 'رقم مدوّر مشهور',
+      flagHash: '005971ad' },
+    { id: 'morse', cat: 'ترميز', points: 125, title: 'مورس',
+      desc: 'فك مورس: ..-. .-.. .- --. وبعده {morse_code}. اكتب العلم كامل.',
+      hint: 'الأربع حروف الأولى بيتهجوا flag',
+      flagHash: '323892d7' },
+    { id: 'jwt', cat: 'ويب', points: 150, title: 'ثغرة JWT',
+      desc: 'في هجوم JWT مشهور، المهاجم بيغيّر خوارزمية التوقيع لإيه عشان السيرفر يقبل توقيع فاضي؟',
+      hint: 'كلمة إنجليزية معناها "مفيش"',
+      flagHash: '7c9b47f5' }
+  ];
+  function hashFlag(text) {
+    var s = String(text || '').trim().toLowerCase();
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) {
+      h = ((h * 33) + s.charCodeAt(i)) >>> 0;
+    }
+    var hex = h.toString(16);
+    while (hex.length < 8) hex = '0' + hex;
+    return hex;
+  }
+
   /* ---------- command cheat sheet ---------- */
   var COMMANDS = [
     { cat: 'Nmap', title: 'اكتشاف أجهزة الشبكة', cmd: 'nmap -sn 192.168.1.0/24', desc: 'مين صاحي على الشبكة' },
@@ -745,7 +845,8 @@
     machineProgress: machineProgress, buildReport: buildReport,
     COMMANDS: COMMANDS, searchCommands: searchCommands,
     LINUX_PLAYBOOKS: LINUX_PLAYBOOKS, LINUX_GUIDE: LINUX_GUIDE,
-    FAMOUS_ATTACKS: FAMOUS_ATTACKS
+    FAMOUS_ATTACKS: FAMOUS_ATTACKS,
+    CTF_CHALLENGES: CTF_CHALLENGES, hashFlag: hashFlag
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CLLogic = api;

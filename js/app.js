@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.6 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.7 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -72,6 +72,16 @@
     };
   }
 
+  function ctfMachine() {
+    return {
+      id: 'ctf', name: '🏁 تحديات CTF', ip: '', os: 'تحديات وأعلام',
+      difficulty: 'متدرجة', status: 'todo',
+      notes: 'حل التحديات واكسب نقاط. كل تحدية ليها علم (flag) ' +
+        'وتلميح لو وقفت. تقدمك بيتحفظ هنا.',
+      services: [], steps: [], createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -88,12 +98,13 @@
       profile: { name: 'إبراهيم', title: 'Cybersecurity Track', bio: '' },
       settings: { theme: 'emerald', graphics: 'balanced',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
-        linuxMachineV1: true, famousAttacksV1: true },
+        linuxMachineV1: true, famousAttacksV1: true, ctfV1: true,
+        ctfSolved: [] },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }, linuxMachine(), famousMachine()],
+      }, linuxMachine(), famousMachine(), ctfMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -147,6 +158,15 @@
         s.machines.push(famousMachine());
       }
     }
+    if (!(raw.settings && raw.settings.ctfV1)) {
+      s.settings.ctfV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'ctf'; })) {
+        s.machines.push(ctfMachine());
+      }
+    }
+    s.settings.ctfSolved = (raw.settings && Array.isArray(raw.settings.ctfSolved))
+      ? raw.settings.ctfSolved.filter(function (x) { return typeof x === 'string'; })
+      : [];
     if (raw.vault && typeof raw.vault === 'object') {
       s.vault.verifier = raw.vault.verifier || null;
       s.vault.notes = (Array.isArray(raw.vault.notes) ? raw.vault.notes : [])
@@ -175,7 +195,8 @@
 
   var state = loadState();
   var ui = { view: 'dashboard', machineId: null, search: '', cmdSearch: '', cmdMachine: '',
-    scanHosts: null, stepSearch: '', collapsedSections: {}, guideOpen: false };
+    scanHosts: null, stepSearch: '', collapsedSections: {}, guideOpen: false,
+    ctfHints: {} };
   var vaultSession = { password: null, notes: null, timer: null };
 
   function save() {
@@ -404,7 +425,7 @@
     var vaultState = !state.vault.verifier ? 'لسه ما اتعملتش'
       : vaultSession.password ? 'مفتوحة دلوقت' : 'مقفولة وآمنة';
     var name = state.profile.name ? 'أهلًا ' + esc(state.profile.name) : 'أهلًا';
-    var recent = state.machines.slice(-3).reverse();
+    var recent = state.machines.slice(-4).reverse();
     var ring = 'background:conic-gradient(var(--accent) ' + percent +
       '%, rgba(255,255,255,.12) ' + percent + '%)';
     $('view-dashboard').innerHTML =
@@ -556,6 +577,8 @@
       (m.services.length
         ? '<div class="card glass"><h3>الخدمات والمخاطر</h3>' + servicesHtml + '</div>' : '') +
       (m.id === 'linux' ? linuxGuideHtml() : '') +
+      (m.id === 'ctf' ? ctfHtml() : '') +
+      (m.id === 'ctf' ? '' :
       '<div class="card glass"><h3>' +
         (m.id === 'linux' ? 'أقسام الأوامر' : 'خطوات الهجوم') + '</h3>' +
       '<label class="search-box" style="margin-bottom:6px"><span aria-hidden="true">⌕</span>' +
@@ -563,7 +586,7 @@
       esc(ui.stepSearch || '') + '" aria-label="بحث في الخطوات"></label>' +
       (stepsHtml || '<div class="empty">لسه مفيش خطوات.</div>') +
       '<button type="button" class="btn btn-block" data-action="add-step" style="margin-top:12px">+ خطوة من عندي</button>' +
-      '</div>';
+      '</div>');
     var stepSearch = $('stepSearch');
     if (stepSearch) {
       stepSearch.addEventListener('input', function () {
@@ -577,6 +600,42 @@
         }
       });
     }
+  }
+
+  function ctfHtml() {
+    var solved = state.settings.ctfSolved || [];
+    var totalPoints = L.CTF_CHALLENGES.reduce(function (a, c) { return a + c.points; }, 0);
+    var score = L.CTF_CHALLENGES.reduce(function (a, c) {
+      return a + (solved.indexOf(c.id) !== -1 ? c.points : 0);
+    }, 0);
+    var percent = totalPoints ? Math.round((score / totalPoints) * 100) : 0;
+    var cards = L.CTF_CHALLENGES.map(function (c) {
+      var done = solved.indexOf(c.id) !== -1;
+      var hintOpen = ui.ctfHints && ui.ctfHints[c.id];
+      return '<div class="card glass" style="margin-top:12px">' +
+        '<div class="task-meta"><span class="badge">' + esc(c.cat) + '</span>' +
+        '<span class="badge risk-warm">' + c.points + ' نقطة</span>' +
+        (done ? '<span class="badge status-rooted">اتحلت ✓</span>' : '') + '</div>' +
+        '<h3 style="margin-top:10px">' + esc(c.title) + '</h3>' +
+        '<p class="muted">' + esc(c.desc) + '</p>' +
+        (hintOpen ? '<p class="muted">💡 ' + esc(c.hint) + '</p>' : '') +
+        (done ? '' :
+          '<div class="field"><input id="flag-' + c.id + '" dir="ltr" ' +
+          'style="text-align:left" placeholder="flag{...}" aria-label="العلم"></div>' +
+          '<div class="task-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="submit-flag" ' +
+          'data-challenge="' + c.id + '">سلّم العلم</button>' +
+          '<button type="button" class="btn btn-sm" data-action="ctf-hint" ' +
+          'data-challenge="' + c.id + '">' + (hintOpen ? 'اقفل التلميح' : 'تلميح') +
+          '</button></div>') +
+        '</div>';
+    }).join('');
+    return '<div class="card glass hero"><div class="hero-text">' +
+      '<h3>🏁 نقاطك: ' + score + ' / ' + totalPoints + '</h3>' +
+      '<p class="muted">حليت ' + solved.length + ' من ' + L.CTF_CHALLENGES.length +
+      ' تحدية (' + percent + '%)</p>' +
+      '<div class="progress"><div style="width:' + percent + '%"></div></div>' +
+      '</div></div>' + cards;
   }
 
   function linuxGuideHtml() {
@@ -1110,6 +1169,30 @@
         var sec = btn.dataset.section;
         ui.collapsedSections[sec] = !ui.collapsedSections[sec];
         renderMachine();
+        break;
+      }
+      case 'ctf-hint': {
+        var cid = btn.dataset.challenge;
+        ui.ctfHints[cid] = !ui.ctfHints[cid];
+        renderMachine();
+        break;
+      }
+      case 'submit-flag': {
+        var chId = btn.dataset.challenge;
+        var challenge = L.CTF_CHALLENGES.filter(function (c) {
+          return c.id === chId;
+        })[0];
+        var input = $('flag-' + chId);
+        if (challenge && input && L.hashFlag(input.value) === challenge.flagHash) {
+          if (state.settings.ctfSolved.indexOf(chId) === -1) {
+            state.settings.ctfSolved.push(chId);
+            save();
+          }
+          toast('صح يا بطل 🎉 +' + challenge.points + ' نقطة');
+          renderMachine();
+        } else {
+          toast('العلم ده مش صح، جرّب تاني أو افتح التلميح');
+        }
         break;
       }
       case 'toggle-guide':
