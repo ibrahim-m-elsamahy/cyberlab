@@ -1,4 +1,4 @@
-/* CyberLab Phone v2.0 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v2.1 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -100,6 +100,17 @@
     };
   }
 
+  function toolsMachine() {
+    return {
+      id: 'tools', name: '🧰 أدوات سريعة', ip: '', os: 'أدوات يومية',
+      difficulty: 'سهلة', status: 'todo',
+      notes: 'أدوات هتحتاجها وانت شغال: ترميز وفك ترميز، تعريف نوع ' +
+        'الهاش، قوة كلمة المرور وتوليد كلمات مرور قوية. كلها بتشتغل ' +
+        'على جهازك بس.',
+      services: [], steps: [], createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -117,13 +128,13 @@
       settings: { theme: 'emerald', graphics: 'balanced', lang: 'ar',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
         linuxMachineV1: true, famousAttacksV1: true, ctfV1: true,
-        defenseV1: true,
+        defenseV1: true, toolsV1: true,
         ctfSolved: [] },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }, linuxMachine(), famousMachine(), ctfMachine(), defenseMachine()],
+      }, linuxMachine(), famousMachine(), ctfMachine(), defenseMachine(), toolsMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -190,6 +201,12 @@
       s.settings.defenseV1 = true;
       if (!s.machines.some(function (m) { return m.id === 'defense'; })) {
         s.machines.push(defenseMachine());
+      }
+    }
+    if (!(raw.settings && raw.settings.toolsV1)) {
+      s.settings.toolsV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'tools'; })) {
+        s.machines.push(toolsMachine());
       }
     }
     if (raw.vault && typeof raw.vault === 'object') {
@@ -503,6 +520,7 @@
   Object.assign(I18N_EN, {"الماشينز وخطوات الهجوم والتقارير": "Machines, attack steps and reports", "تحليل فحص Nmap وربط اللاب": "Nmap scan analysis and laptop link", "أوامر جاهزة للنسخ": "Ready-to-copy commands", "ملاحظاتك مشفرة بـAES-256": "Your notes encrypted with AES-256", "البروفايل والمظهر والبيانات": "Profile, appearance and data", "البرنامج ده اتعمل وبيتطوّر مع رفاعي. كلّمه في الشات وقولّه يضيف أو يعدّل، والتحديث هيوصلك هنا لوحده من غير ما تثبّت حاجة من جديد.": "This app was built and is developed with Refaey. Talk to him in chat and tell him what to add or change; the update will arrive here automatically with nothing to reinstall.", "نسخة الواجهة الحالية:": "Current interface version:", "شيّك على تحديثات رفاعي": "Check for Refaey updates", "اختار لغة الواجهة. محتوى الماشينز التعليمي بالعربي.": "Choose the app language. Everything switches with it.", "من غير اسم": "No name", "الاسم (بيظهر في التقارير)": "Name (shown in reports)", "الـTitle": "Title", "الـBio": "Bio", "احفظ البروفايل": "Save profile", "الألوان والجرافيك": "Colors and graphics", "اختار ثيم الألوان، والجرافيك يدوي Low / Balanced / High بس — مفيش Auto. نفس المشهد في كل مستوى، وعلى Low أهدى وأخف عشان الفون ما يسخنش.": "Pick a color theme. Graphics are manual Low / Balanced / High only, no Auto. Same scene at every level; Low is calmer and lighter so the phone stays cool.", "أخف وأهدى": "Lighter and calmer", "حركة كاملة": "Full motion", "بياناتك على الفون ده": "Your data on this phone", "الماشينز وخطواتك محفوظة محليًا، وملاحظات الخزنة مشفرة. صدّر نسخة JSON قبل ما تغيّر فون.": "Machines and steps are stored locally, and vault notes are encrypted. Export a JSON backup before changing phones.", "تصدير نسخة احتياطية JSON": "Export JSON backup", "استيراد نسخة JSON": "Import JSON backup", "Reset كل البيانات": "Reset all data", "عن CyberLab": "About CyberLab", "لاب + فحص شبكة + خزنة مشفرة في برنامج واحد، بيشتغل أوفلاين. الفحص هنا بيحلّل نتيجة Nmap اللي تطلعها من اللاب، والفحص المباشر من اللاب هييجي في مرحلة جاية. استخدمه بس على أجهزة وشبكات بتاعتك أو مصرح لك تختبرها.": "Lab + network scanning + encrypted vault in one app that works offline. Scanning here analyzes the Nmap result from your laptop, and direct laptop scanning is built in. Only use it on devices and networks you own or are authorized to test.", "خدمة مفتوحة": "open services", "حوّله لماشين في اللاب بخطوات هجوم جاهزة": "Convert to a lab machine with ready attack steps", "فحص الشبكة يدوي (NetScope)": "Manual network scan (NetScope)", "على اللاب شغّل Nmap على شبكتك أو ماشين اللاب بتاعتك وطلّع النتيجة XML، وبعدين الصقها أو ارفعها هنا. البرنامج هيحلّل الخدمات والمخاطر ويحوّل كل جهاز لماشين بخطوات جاهزة.": "On your laptop, run Nmap against your network or lab machine and export XML, then paste or upload it here. The app analyzes services and risks and turns each host into a machine with ready steps.", "نتيجة الفحص XML": "Scan result XML", "الصق محتوى scan.xml هنا…": "Paste scan.xml content here…", "حلّل النتيجة": "Analyze result", "ارفع ملف scan.xml": "Upload scan.xml file", "جرّب بنتيجة جاهزة (Metasploitable)": "Try a sample result (Metasploitable)", "افحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "Only scan devices and networks you own or are officially authorized to test.", "🔗 ربط اللاب (مباشرة على الواي فاي)": "🔗 Laptop link (direct over Wi-Fi)", "شغّل أداة": "Run the", "على اللاب (نفس الواي فاي بتاع الفون)، وحط عنوان اللاب وكود الربط اللي هيظهروا عندك، وبعدين افحص من هنا على طول والنتيجة هتتحلّل لوحدها.": "tool on your laptop (same Wi-Fi as the phone), enter the laptop address and link code shown there, then scan from here and the result is analyzed automatically.", "عنوان اللاب": "Laptop address", "كود الربط": "Link code", "الهدف (IP أو شبكة اللاب بتاعتك)": "Target (your lab IP or network)", "نوع الفحص": "Scan type", "سريع — أهم 100 بورت + الخدمات": "Quick — top 100 ports + services", "كامل — خدمات + نظام التشغيل": "Full — services + OS detection", "اكتشاف أجهزة بس": "Host discovery only", "⏳ اللاب بيفحص دلوقت…": "⏳ Laptop is scanning…", "افحص من اللاب دلوقت": "Scan from laptop now", "اختبر الاتصال باللاب": "Test laptop connection", "هات آخر فحص من اللاب": "Fetch last laptop scan", "الربط على الشبكة المحلية بس وبكود، وافحص بس أجهزة وشبكات بتاعتك أو مصرح لك رسميًا تختبرها.": "The link is local-network only with a code. Only scan devices and networks you own or are officially authorized to test.", "اعمل خزنتك المشفرة": "Create your encrypted vault", "ملاحظاتك وتقاريرك هتتشفر بـAES-256 وكلمة مرورك بس هي اللي تفتحها. كلمة المرور مش بتتخزن في أي حتة، فلو نسيتها البيانات مش هترجع.": "Your notes and reports are encrypted with AES-256 and only your password opens them. The password is stored nowhere, so if you forget it the data cannot be recovered.", "كلمة مرور الخزنة": "Vault password", "8 حروف على الأقل": "At least 8 characters", "كررها": "Repeat it", "اعمل الخزنة": "Create vault", "الخزنة مقفولة": "Vault is locked", "فيها": "It contains", "ملاحظة مشفرة.": "encrypted notes.", "كلمة المرور": "Password", "افتح الخزنة": "Open vault", "صدّر نسخة مشفرة احتياطية": "Export encrypted backup", "🔓 الخزنة مفتوحة": "🔓 Vault is open", "هتتقفل لوحدها بعد 3 دقايق أو لو خرجت من التطبيق.": "It locks automatically after 3 minutes or when you leave the app.", "+ ملاحظة سرية": "+ Secret note", "نسخة مشفرة": "Encrypted backup", "اقفل دلوقت": "Lock now", "نسخ": "Copy", "الخزنة فاضية. ضيف أول ملاحظة سرية، أو احفظ تقرير ماشين جواها.": "The vault is empty. Add your first secret note, or save a machine report in it.", "الخزنة اتفتحت": "Vault opened", "الخزنة اتقفلت": "Vault locked", "من غير ماشين (TARGET_IP)": "No machine (TARGET_IP)", "ابحث عن أمر أو أداة…": "Search for a command or tool…", "بحث في الأوامر": "Search commands", "حط IP ماشين في الأوامر": "Put a machine IP in commands", "مفيش أوامر مطابقة.": "No matching commands.", "ابحث باسم الماشين أو الـIP…": "Search by machine name or IP…", "بحث في الماشينز": "Search machines", "+ ماشين جديدة": "+ New machine", "مفيش ماشينز مطابقة هنا.": "No matching machines here.", "لسه مفيش خدمات. استورد نتيجة فحص من قسم الفحص أو عدّل الماشين وضيفها يدويًا.": "No services yet. Import a scan result from the Scan section or edit the machine and add them manually.", "إكمال خطوة": "Complete step", "النتيجة المتوقعة:": "Expected result:", "ملاحظتي:": "My note:", "ملاحظة": "Note", "حذف الخطوة": "Delete step", "→ كل الماشينز": "→ All machines", "خلصت": "Completed", "من": "of", "خطوة": "steps", "طلّع التقرير": "Generate report", "ولّد خطوات من الخدمات": "Generate steps from services", "الخدمات والمخاطر": "Services and risks", "ابحث في الأوامر والخطوات…": "Search commands and steps…", "بحث في الخطوات": "Search steps", "لسه مفيش خطوات.": "No steps yet.", "+ خطوة من عندي": "+ Add my own step", "نقطة": "points", "العلم": "Flag", "سلّم العلم": "Submit flag", "📘 دليل المبتدئين": "📘 Beginner guide", "أول مرة تستخدم Linux؟ الدليل ده بيعرّفك على التيرمينال والأوامر من الصفر قبل ما تبدأ الأقسام.": "First time using Linux? This guide introduces the terminal and commands from zero before you start the sections.", "اقفل الدليل": "Close guide", "افتح الدليل وابدأ": "Open the guide and start", "🏁 نقاطك:": "🏁 Your score:", "حليت": "Solved", "تحدية": "challenges"});
   Object.assign(I18N_EN, {"استورد نتيجة Nmap وحلّل المخاطر": "Import an Nmap result and analyze risks", "مكتبة أوامر جاهزة للنسخ": "Ready-to-copy commands library", "ملاحظات وتقارير مشفرة بكلمة مرورك": "Notes and reports encrypted with your password", "البروفايل والبيانات": "Profile and data", "الماشين": "Machine", "الخدمات وخطوات الهجوم والتقرير": "Services, attack steps and report"});
   Object.assign(I18N_EN, {"DistCC بيقبل أوامر تنفيذ عن بعد من غير تحقق كفاية": "DistCC accepts remote command execution without enough authentication", "FTP من غير تشفير، وغالبًا بيقبل دخول Anonymous أو باسوردات ضعيفة": "FTP is unencrypted and often allows anonymous login or weak passwords", "HTTP من غير تشفير، شوف إصدار السيرفر والصفحات المتاحة": "HTTP is unencrypted; check the server version and available pages", "MySQL مكشوف على الشبكة، وغالبًا root من غير باسورد أو بباسورد ضعيف": "MySQL is exposed to the network, often with root having no or a weak password", "PostgreSQL مكشوف على الشبكة وبياناته الافتراضية ضعيفة": "PostgreSQL is exposed to the network with weak default credentials", "SMB مفتوح: مشاركات ملفات ومعلومات عن الجهاز، ولازم يتقفل من بره الشبكة": "SMB is open: file shares and host information; it must be blocked from outside the network", "SSH آمن نسبيًا، الخطر بس لو الباسوردات ضعيفة وقابلة للتخمين": "SSH is relatively safe; the risk is weak, guessable passwords", "Samba 3.0.x مصابة بثغرة usermap_script اللي بتدي root": "Samba 3.0.x is vulnerable to usermap_script, which gives root", "Telnet بيبعت كل حاجة من غير تشفير، بما فيها الباسوردات": "Telnet sends everything unencrypted, including passwords", "Tomcat Manager ببيانات افتراضية ممكن يرفع ملفات وينفذ كود": "Tomcat Manager with default credentials can upload files and execute code", "UnrealIRCd المصابة فيها باب خلفي معروف": "Vulnerable UnrealIRCd contains a known backdoor", "VNC بيدي تحكم كامل في الشاشة، وباسورده غالبًا ضعيف": "VNC gives full screen control and its password is often weak", "vsftpd 2.3.4 فيها باب خلفي معروف بيدي root على طول": "vsftpd 2.3.4 contains a known backdoor that gives root immediately", "خدمة مفتوحة، راجع إصدارها وإعداداتها": "Open service; review its version and configuration", "## الخدمات المكتشفة": "## Discovered services", "| البورت | الخدمة | الإصدار | الخطورة | السبب |": "| Port | Service | Version | Risk | Reason |", "تقدم خطوات الهجوم": "Attack steps progress", "إ": "I"});
+  Object.assign(I18N_EN, {"🧰 أدوات سريعة": "🧰 Quick Tools", "أدوات يومية": "Everyday tools", "أدوات هتحتاجها وانت شغال: ترميز وفك ترميز، تعريف نوع الهاش، قوة كلمة المرور وتوليد كلمات مرور قوية. كلها بتشتغل على جهازك بس.": "Tools you will need while working: encode/decode, hash identification, password strength and strong password generation. All run on your device only.", "🔤 ترميز وفك ترميز": "🔤 Encode / Decode", "اكتب النص واختار العملية، والنتيجة هتظهر تحت.": "Type the text, pick an operation, and the result appears below.", "اكتب النص هنا...": "Type text here...", "Base64 ترميز": "Base64 encode", "Base64 فك": "Base64 decode", "Hex ترميز": "Hex encode", "Hex فك": "Hex decode", "URL ترميز": "URL encode", "URL فك": "URL decode", "عكس النص": "Reverse text", "Binary ترميز": "Binary encode", "Binary فك": "Binary decode", "SHA-256 هاش": "SHA-256 hash", "النتيجة هتظهر هنا": "Result appears here", "نسخ النتيجة": "Copy result", "🔎 تعريف نوع الهاش": "🔎 Hash identifier", "الصق الهاش وهنقولك نوعه المحتمل من شكله وطوله.": "Paste a hash and we will tell you its likely type from its shape and length.", "الصق الهاش هنا...": "Paste hash here...", "عرّف الهاش": "Identify hash", "💪 قوة كلمة المرور": "💪 Password strength", "جرّب قوة أي كلمة مرور. الفحص بيحصل على جهازك بس ومفيش حاجة بتتبعت.": "Test any password strength. The check happens on your device only; nothing is sent.", "اكتب كلمة المرور...": "Type the password...", "قيّم القوة": "Check strength", "🎲 توليد كلمة مرور قوية": "🎲 Generate a strong password", "الطول:": "Length:", "ولّد كلمة مرور": "Generate password", "كلمة المرور هتظهر هنا": "Password appears here", "نسخ كلمة المرور": "Copy password", "احفظها في الخزنة المشفرة على طول عشان ما تضيعش.": "Save it in the encrypted vault right away so you do not lose it.", "النص ده مش صالح للعملية دي، اتأكد من صيغته": "This text is not valid for that operation; check its format", "اتنسخت النتيجة": "Result copied", "اتنسخت كلمة المرور": "Password copied", "الصق هاش الأول.": "Paste a hash first.", "ده bcrypt — هاش كلمات مرور قوي وبطيء، كسره صعب جدًا.": "This is bcrypt — a strong, slow password hash; very hard to crack.", "ده SHA-512 crypt — بتاع كلمات مرور لينكس (/etc/shadow).": "This is SHA-512 crypt — Linux password hashing (/etc/shadow).", "ده MD5 crypt — قديم وضعيف.": "This is MD5 crypt — old and weak.", "طوله": "Length", "حرف هيكس: غالبًا": "hex chars: likely", "MD5 (أو NTLM) — ضعيف وسريع الكسر.": "MD5 (or NTLM) — weak and fast to crack.", "SHA-1 — قديم ومكسور عمليًا.": "SHA-1 — old and practically broken.", "SHA-256 — قوي وشائع.": "SHA-256 — strong and common.", "SHA-512 — قوي جدًا.": "SHA-512 — very strong.", "هيكس طوله": "Hex length", "حرف — مش طول هاش قياسي مشهور.": "chars — not a standard hash length.", "شكله مش هاش هيكس قياسي. ممكن يكون Base64 أو هاش بصيغة خاصة.": "Not a standard hex hash shape. It may be Base64 or a special format.", "اكتب كلمة مرور الأول.": "Type a password first.", "ضعيفة جدًا — تتكسر بسرعة. طوّلها وخلط حروف وأرقام ورموز.": "Very weak — cracks quickly. Make it longer and mix letters, numbers and symbols.", "متوسطة — تنفع لحسابات عادية، بس طوّلها للحسابات المهمة.": "Medium — fine for ordinary accounts, but lengthen it for important ones.", "قوية — صعب تتكسر بالتخمين.": "Strong — hard to guess.", "قوية جدًا — ممتازة.": "Very strong — excellent.", "حوالي": "about", "بت إنتروبيا": "bits of entropy"});
   var _trKeys = null;
   function trText(text) {
     if (currentLang() !== 'en') return text;
@@ -763,7 +781,8 @@
         ? '<div class="card glass"><h3>الخدمات والمخاطر</h3>' + servicesHtml + '</div>' : '') +
       (m.id === 'linux' ? linuxGuideHtml() : '') +
       (m.id === 'ctf' ? ctfHtml() : '') +
-      (m.id === 'ctf' ? '' :
+      (m.id === 'tools' ? toolsHtml() : '') +
+      ((m.id === 'ctf' || m.id === 'tools') ? '' :
       '<div class="card glass"><h3>' +
         (m.id === 'linux' ? 'أقسام الأوامر' :
           (m.id === 'defense' || m.id === 'famous') ? 'الأقسام' : 'خطوات الهجوم') + '</h3>' +
@@ -786,6 +805,168 @@
         }
       });
     }
+  }
+
+  function toolsHtml() {
+    return '<div class="card glass"><h3>🔤 ترميز وفك ترميز</h3>' +
+      '<p class="muted">اكتب النص واختار العملية، والنتيجة هتظهر تحت.</p>' +
+      '<div class="field"><textarea id="toolInput" dir="ltr" style="text-align:left" ' +
+      'placeholder="اكتب النص هنا..."></textarea></div>' +
+      '<div class="task-actions">' +
+      ['b64e|Base64 ترميز', 'b64d|Base64 فك', 'hexe|Hex ترميز', 'hexd|Hex فك',
+       'urle|URL ترميز', 'urld|URL فك', 'rot13|ROT13', 'rev|عكس النص',
+       'bine|Binary ترميز', 'bind|Binary فك', 'sha256|SHA-256 هاش']
+        .map(function (pair) {
+          var p = pair.split('|');
+          return '<button type="button" class="btn btn-sm" data-action="tool-transform" ' +
+            'data-tool="' + p[0] + '">' + p[1] + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="field" style="margin-top:12px"><textarea id="toolOutput" dir="ltr" ' +
+      'style="text-align:left" readonly placeholder="النتيجة هتظهر هنا"></textarea></div>' +
+      '<button type="button" class="btn btn-sm" data-action="tool-copy-output">نسخ النتيجة</button>' +
+      '</div>' +
+
+      '<div class="card glass"><h3>🔎 تعريف نوع الهاش</h3>' +
+      '<p class="muted">الصق الهاش وهنقولك نوعه المحتمل من شكله وطوله.</p>' +
+      '<div class="field"><input id="hashInput" dir="ltr" style="text-align:left" ' +
+      'placeholder="الصق الهاش هنا..."></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-action="tool-identify-hash">عرّف الهاش</button>' +
+      '<p class="muted" id="hashResult" style="margin-top:10px"></p></div>' +
+
+      '<div class="card glass"><h3>💪 قوة كلمة المرور</h3>' +
+      '<p class="muted">جرّب قوة أي كلمة مرور. الفحص بيحصل على جهازك بس ومفيش حاجة بتتبعت.</p>' +
+      '<div class="field"><input id="passInput" type="text" dir="ltr" style="text-align:left" ' +
+      'placeholder="اكتب كلمة المرور..."></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-action="tool-pass-strength">قيّم القوة</button>' +
+      '<div class="progress" style="margin-top:12px"><div id="passMeter" style="width:0%"></div></div>' +
+      '<p class="muted" id="passResult" style="margin-top:10px"></p></div>' +
+
+      '<div class="card glass"><h3>🎲 توليد كلمة مرور قوية</h3>' +
+      '<div class="field"><label for="genLength">الطول: <span id="genLengthVal">16</span></label>' +
+      '<input id="genLength" type="range" min="8" max="32" value="16"></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-action="tool-gen-pass">ولّد كلمة مرور</button>' +
+      '<div class="field" style="margin-top:12px"><input id="genOutput" dir="ltr" ' +
+      'style="text-align:left" readonly placeholder="كلمة المرور هتظهر هنا"></div>' +
+      '<button type="button" class="btn btn-sm" data-action="tool-copy-gen">نسخ كلمة المرور</button>' +
+      '<p class="muted" style="margin-top:10px">احفظها في الخزنة المشفرة على طول عشان ما تضيعش.</p></div>';
+  }
+
+  function sha256Hex(text) {
+    var K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    function rr(x, n) { return (x >>> n) | (x << (32 - n)); }
+    var bytes = unescape(encodeURIComponent(text)).split('').map(function (c) {
+      return c.charCodeAt(0);
+    });
+    var bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (var i = 7; i >= 0; i--) bytes.push(Math.floor(bitLen / Math.pow(2, i * 8)) & 0xff);
+    var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    for (var chunk = 0; chunk < bytes.length; chunk += 64) {
+      var w = new Array(64);
+      for (var t = 0; t < 16; t++) {
+        w[t] = (bytes[chunk + t * 4] << 24) | (bytes[chunk + t * 4 + 1] << 16) |
+          (bytes[chunk + t * 4 + 2] << 8) | bytes[chunk + t * 4 + 3];
+      }
+      for (t = 16; t < 64; t++) {
+        var s0 = rr(w[t - 15], 7) ^ rr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        var s1 = rr(w[t - 2], 17) ^ rr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (t = 0; t < 64; t++) {
+        var S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+        var S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22);
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0,
+        (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+    }
+    return H.map(function (x) {
+      return ('00000000' + (x >>> 0).toString(16)).slice(-8);
+    }).join('');
+  }
+
+  function toolTransform(kind, input) {
+    switch (kind) {
+      case 'b64e': return btoa(unescape(encodeURIComponent(input)));
+      case 'b64d': return decodeURIComponent(escape(atob(input.trim())));
+      case 'hexe': return unescape(encodeURIComponent(input)).split('').map(function (c) {
+        return ('0' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join('');
+      case 'hexd': {
+        var hex = input.replace(/\s+/g, '');
+        var out = '';
+        for (var i = 0; i < hex.length; i += 2) {
+          out += String.fromCharCode(parseInt(hex.substr(i, 2), 16));
+        }
+        return decodeURIComponent(escape(out));
+      }
+      case 'urle': return encodeURIComponent(input);
+      case 'urld': return decodeURIComponent(input);
+      case 'rot13': return input.replace(/[a-zA-Z]/g, function (c) {
+        var base = c <= 'Z' ? 65 : 97;
+        return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
+      });
+      case 'rev': return input.split('').reverse().join('');
+      case 'bine': return unescape(encodeURIComponent(input)).split('').map(function (c) {
+        return ('0000000' + c.charCodeAt(0).toString(2)).slice(-8);
+      }).join(' ');
+      case 'bind': return decodeURIComponent(escape(input.trim().split(/\s+/).map(function (b) {
+        return String.fromCharCode(parseInt(b, 2));
+      }).join('')));
+      case 'sha256': return sha256Hex(input);
+      default: return input;
+    }
+  }
+
+  function identifyHash(hash) {
+    var h = String(hash || '').trim();
+    if (!h) return 'الصق هاش الأول.';
+    if (/^\$2[aby]\$/.test(h)) return 'ده bcrypt — هاش كلمات مرور قوي وبطيء، كسره صعب جدًا.';
+    if (/^\$6\$/.test(h)) return 'ده SHA-512 crypt — بتاع كلمات مرور لينكس (/etc/shadow).';
+    if (/^\$1\$/.test(h)) return 'ده MD5 crypt — قديم وضعيف.';
+    if (/^[a-fA-F0-9]+$/.test(h)) {
+      var map = { 32: 'MD5 (أو NTLM) — ضعيف وسريع الكسر.',
+        40: 'SHA-1 — قديم ومكسور عمليًا.',
+        56: 'SHA-224.', 64: 'SHA-256 — قوي وشائع.',
+        96: 'SHA-384.', 128: 'SHA-512 — قوي جدًا.' };
+      if (map[h.length]) return 'طوله ' + h.length + ' حرف هيكس: غالبًا ' + map[h.length];
+      return 'هيكس طوله ' + h.length + ' حرف — مش طول هاش قياسي مشهور.';
+    }
+    return 'شكله مش هاش هيكس قياسي. ممكن يكون Base64 أو هاش بصيغة خاصة.';
+  }
+
+  function passwordStrength(pass) {
+    var p = String(pass || '');
+    if (!p) return { score: 0, label: 'اكتب كلمة مرور الأول.' };
+    var pool = 0;
+    if (/[a-z]/.test(p)) pool += 26;
+    if (/[A-Z]/.test(p)) pool += 26;
+    if (/[0-9]/.test(p)) pool += 10;
+    if (/[^a-zA-Z0-9]/.test(p)) pool += 33;
+    var bits = Math.round(p.length * Math.log2(pool || 1));
+    var common = ['password', '123456', 'qwerty', 'admin', 'letmein', '12345678'];
+    if (common.indexOf(p.toLowerCase()) !== -1) bits = Math.min(bits, 10);
+    var label = bits < 40 ? 'ضعيفة جدًا — تتكسر بسرعة. طوّلها وخلط حروف وأرقام ورموز.'
+      : bits < 60 ? 'متوسطة — تنفع لحسابات عادية، بس طوّلها للحسابات المهمة.'
+      : bits < 80 ? 'قوية — صعب تتكسر بالتخمين.'
+      : 'قوية جدًا — ممتازة.';
+    return { score: Math.min(100, Math.round(bits / 1.1)),
+      label: label + ' (حوالي ' + bits + ' بت إنتروبيا)' };
   }
 
   function ctfHtml() {
@@ -1369,6 +1550,43 @@
         renderMachine();
         break;
       }
+      case 'tool-transform': {
+        var input = $('toolInput'), output = $('toolOutput');
+        try {
+          output.value = toolTransform(btn.dataset.tool, input.value);
+        } catch (err) {
+          output.value = '';
+          toast('النص ده مش صالح للعملية دي، اتأكد من صيغته');
+        }
+        break;
+      }
+      case 'tool-copy-output':
+        copyText($('toolOutput').value, 'اتنسخت النتيجة');
+        break;
+      case 'tool-identify-hash':
+        $('hashResult').textContent = identifyHash($('hashInput').value);
+        break;
+      case 'tool-pass-strength': {
+        var result = passwordStrength($('passInput').value);
+        $('passMeter').style.width = result.score + '%';
+        $('passResult').textContent = result.label;
+        break;
+      }
+      case 'tool-gen-pass': {
+        var len = parseInt($('genLength').value, 10) || 16;
+        var chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%^&*';
+        var pass = '';
+        var rand = new Uint32Array(len);
+        (window.crypto || {}).getRandomValues
+          ? window.crypto.getRandomValues(rand)
+          : rand.forEach(function (_, i) { rand[i] = Math.floor(Math.random() * 4294967296); });
+        for (var i = 0; i < len; i++) pass += chars[rand[i] % chars.length];
+        $('genOutput').value = pass;
+        break;
+      }
+      case 'tool-copy-gen':
+        copyText($('genOutput').value, 'اتنسخت كلمة المرور');
+        break;
       case 'ctf-hint': {
         var cid = btn.dataset.challenge;
         ui.ctfHints[cid] = !ui.ctfHints[cid];
