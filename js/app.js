@@ -1,4 +1,4 @@
-/* CyberLab Phone v1.7 - lab assistant + network scan import + encrypted
+/* CyberLab Phone v1.8 - lab assistant + network scan import + encrypted
    vault in one offline phone app. Data lives in localStorage; vault notes
    are AES-256-GCM encrypted (native bridge in the APK, WebCrypto in a
    browser). Only use the lab/scan features on machines and networks you
@@ -82,6 +82,24 @@
     };
   }
 
+  function defenseMachine() {
+    var steps = [];
+    L.DEFENSE_PLAYBOOKS.forEach(function (sec) {
+      sec.steps.forEach(function (st) {
+        steps.push({ id: uid(), playbook: sec.title, title: st[0],
+          cmd: st[1] || '', expect: st[2] || '', done: false, note: '' });
+      });
+    });
+    return {
+      id: 'defense', name: '🛡️ كشف الهجمات والتعامل معاها', ip: '',
+      os: 'دفاع واستجابة', difficulty: 'متوسطة', status: 'todo',
+      notes: 'إزاي تكتشف الهجمات على جهازك أو سيرفرك وتتعامل معاها: ' +
+        'علامات الاختراق، قراءة اللوجز، الجدار الناري، والاستجابة ' +
+        'للحوادث خطوة بخطوة.',
+      services: [], steps: steps, createdAt: Date.now()
+    };
+  }
+
   function seedState() {
     var services = [
       { port: 21, protocol: 'tcp', service: 'ftp', version: 'vsftpd 2.3.4' },
@@ -99,12 +117,13 @@
       settings: { theme: 'emerald', graphics: 'balanced',
         link: { host: '', token: '', target: '192.168.56.101', profile: 'full' },
         linuxMachineV1: true, famousAttacksV1: true, ctfV1: true,
+        defenseV1: true,
         ctfSolved: [] },
       machines: [{
         id: uid(), name: 'Metasploitable 2', ip: '192.168.56.101', os: 'Linux (Ubuntu)',
         difficulty: 'سهلة', status: 'doing', notes: 'ماشين اللاب الأساسية بتاعة السكاشن.',
         services: services, steps: stepsFromPlaybooks(services), createdAt: Date.now()
-      }, linuxMachine(), famousMachine(), ctfMachine()],
+      }, linuxMachine(), famousMachine(), ctfMachine(), defenseMachine()],
       vault: { verifier: null, notes: [], count: 0 }
     };
   }
@@ -167,6 +186,12 @@
     s.settings.ctfSolved = (raw.settings && Array.isArray(raw.settings.ctfSolved))
       ? raw.settings.ctfSolved.filter(function (x) { return typeof x === 'string'; })
       : [];
+    if (!(raw.settings && raw.settings.defenseV1)) {
+      s.settings.defenseV1 = true;
+      if (!s.machines.some(function (m) { return m.id === 'defense'; })) {
+        s.machines.push(defenseMachine());
+      }
+    }
     if (raw.vault && typeof raw.vault === 'object') {
       s.vault.verifier = raw.vault.verifier || null;
       s.vault.notes = (Array.isArray(raw.vault.notes) ? raw.vault.notes : [])
@@ -425,7 +450,7 @@
     var vaultState = !state.vault.verifier ? 'لسه ما اتعملتش'
       : vaultSession.password ? 'مفتوحة دلوقت' : 'مقفولة وآمنة';
     var name = state.profile.name ? 'أهلًا ' + esc(state.profile.name) : 'أهلًا';
-    var recent = state.machines.slice(-4).reverse();
+    var recent = state.machines.slice(-6).reverse();
     var ring = 'background:conic-gradient(var(--accent) ' + percent +
       '%, rgba(255,255,255,.12) ' + percent + '%)';
     $('view-dashboard').innerHTML =
@@ -580,7 +605,8 @@
       (m.id === 'ctf' ? ctfHtml() : '') +
       (m.id === 'ctf' ? '' :
       '<div class="card glass"><h3>' +
-        (m.id === 'linux' ? 'أقسام الأوامر' : 'خطوات الهجوم') + '</h3>' +
+        (m.id === 'linux' ? 'أقسام الأوامر' :
+          (m.id === 'defense' || m.id === 'famous') ? 'الأقسام' : 'خطوات الهجوم') + '</h3>' +
       '<label class="search-box" style="margin-bottom:6px"><span aria-hidden="true">⌕</span>' +
       '<input id="stepSearch" type="search" placeholder="ابحث في الأوامر والخطوات…" value="' +
       esc(ui.stepSearch || '') + '" aria-label="بحث في الخطوات"></label>' +
