@@ -815,3 +815,40 @@ body[data-theme="amber"] .particle{border-radius:1px}
   .profile-avatar{width:46px;height:46px}
   .profile-avatar-large{width:68px;height:68px}
 }
+
+/* ===== v2.16.0 scroll/navigation performance =====
+   Long lists skip off-screen layout/paint. Decorative blur/shadows are
+   kept on chrome (topbar/drawer/modal), not repeated on every card. */
+.step,.task,.cmd-card,.leaderboard-row,.svc-row,.guide-lesson{
+  content-visibility:auto;
+  contain-intrinsic-size:auto 120px;
+}
+.task{contain-intrinsic-size:auto 180px}
+.cmd-card{contain-intrinsic-size:auto 130px}
+.leaderboard-row{contain-intrinsic-size:auto 92px}
+.glass{backdrop-filter:none;-webkit-backdrop-filter:none;
+  box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.topbar.glass,.drawer.glass,.modal.glass{
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+body[data-graphics="low"] .glass{box-shadow:0 3px 10px rgba(0,0,0,.22)}
+body[data-graphics="low"] .topbar.glass,
+body[data-graphics="low"] .drawer.glass,
+body[data-graphics="low"] .modal.glass{
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+body[data-graphics="balanced"] .scene::after{animation:none;opacity:.03}
+body[data-graphics="low"] .particle{box-shadow:none}
+body[data-graphics="balanced"] .particle{box-shadow:none}
+body.is-scrolling .scene-glow,
+body.is-scrolling .scene-stars,
+body.is-scrolling .particle,
+body.is-scrolling .scene::after,
+body.drawer-open .scene-glow,
+body.drawer-open .particle,
+body.drawer-open .scene::after{animation-play-state:paused}
+body.is-scrolling .card,
+body.is-scrolling .btn{transition:none}
+.view>*{animation-duration:.22s}
+body[data-graphics="low"] .view>*{animation:none}
+@media (prefers-reduced-motion:reduce){
+  .view>*,.scene::after{animation:none!important}
+}

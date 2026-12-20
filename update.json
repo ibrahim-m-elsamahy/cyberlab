@@ -1,13 +1,13 @@
 {
-  "version": "2.15.1",
-  "notes": "تقوية سيكيوريتي شاملة: منع غش XP من السيرفر، جلسة دخول محمية في APK الجديد، خزنة أقوى، تحديثات sync موقعة، وربط لاب أأمن. شغّل SQL الأمان v2.15 مرة واحدة وثبّت APK v1.7 فوق الحالي.",
+  "version": "2.16.0",
+  "notes": "تحسين سرعة الاسكرول والتنقل: أقسام الماشينز الكبيرة مقفولة افتراضيًا، أوامر بتتحمل على دفعات، رسم وترجمة للشاشة النشطة بس، وحفظ وبحث مؤجلين بذكاء.",
   "files": {
     "index.html": "fec833b242b4b38a2c4c8f3d129705bc9ad1285b5ee0eef1dbda4a1bcfcb88ae",
-    "css/styles.css": "a9997598ec6374376ad417de918f1829b22d03da778a83f7f39d531c9cc98745",
+    "css/styles.css": "72fc7f8e7a37a10bef4047777a1698043a0e5888ec04030829bb72597b220ce2",
     "js/logic.js": "02ba7fa97a30ac59bf571c5d25ffae69524a99352eed66dc2cd34157087f0a8c",
-    "js/app.js": "788c66ace6662d1fbe29ed7074c7e3722dd9f826a9de3d7b3cc76822f93be97f",
+    "js/app.js": "5017ab78524cd7438fbb1251dceca4931b87ce9f290fc8ac0a2bf851624869af",
     "icon.svg": "d6986811176900f9b7e9418b9dfb9c6a83d6ebc5ab8bab0f2a881d43439cd278",
     "manifest.json": "742819967a9e3d7a3060257520e4cf77c1b37cef6bac0aaf6a14a09b7c6d2d08"
   },
-  "signature": "MEQCIFH6X9q7CZonRISn//Kg9HvRTULmqgmU17nhfmW4a/EIAiABJO0CP1G41FiGbdYQ/le+KG39VF5hjCNJ/E/oyICvpA=="
+  "signature": "MEYCIQCfdFnbX9O6UKQJpzpit3IgPUgWCjOk5Acum7hTsOlR8QIhAP95QP/Oz5mqaI9obBiWxW5lpeU6Ms6NRZIv7uRd5PYf"
 }
